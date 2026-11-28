@@ -149,6 +149,7 @@ label.field input, label.field select {
   padding: 6px 8px;
   min-width: 90px;
 }
+label.field select.wide { min-width: 280px; max-width: 100%; }
 label.check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); padding-bottom: 6px; }
 
 .table-wrap { overflow: auto; max-height: calc(100vh - 250px); border: 1px solid var(--line); border-radius: 10px; }

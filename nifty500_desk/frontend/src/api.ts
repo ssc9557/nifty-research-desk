@@ -1,4 +1,4 @@
-import type { Basket, Candidate, PaperBook, PaperTrade, ScreenStatus, Snapshot, SwingBoard, SymbolDetail } from "./types";
+import type { Basket, Candidate, PaperBook, PaperTrade, ScreenStatus, SectorBoard, SectorJob, SectorSummary, Snapshot, SwingBoard, SymbolDetail } from "./types";
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -76,6 +76,30 @@ export function sellPaper(id: string) {
 
 export function savePaperSettings(settings: { starting_capital?: number; risk_pct?: number; max_weight?: number }) {
   return postJson<PaperBook>("/api/paper/settings", settings);
+}
+
+export function getSectors(universe: string) {
+  return getJson<{ universe: string; sectors: SectorSummary[] }>(withUniverse("/api/sectors", universe));
+}
+
+export function getSectorBoard(universe: string, sector: string) {
+  const query = new URLSearchParams({ universe, sector });
+  return getJson<SectorBoard>(`/api/sectors/board?${query.toString()}`);
+}
+
+export function getSectorStatus() {
+  return getJson<SectorJob>("/api/sectors/status");
+}
+
+export async function refreshSector(universe: string, sector: string): Promise<SectorJob> {
+  const query = new URLSearchParams({ universe, sector });
+  const res = await fetch(`/api/sectors/refresh?${query.toString()}`, { method: "POST" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const detail = (body as { detail?: string }).detail;
+    throw new Error(detail || `${res.status} ${res.statusText}`);
+  }
+  return res.json() as Promise<SectorJob>;
 }
 
 export async function startScreen(universe: string): Promise<ScreenStatus> {
