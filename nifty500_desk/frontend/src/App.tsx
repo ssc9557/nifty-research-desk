@@ -1,0 +1,176 @@
+import { useCallback, useEffect, useState } from "react";
+import { getCandidates, getSnapshot, getStatus, getUniverses, startScreen } from "./api";
+import { Overview } from "./views/Overview";
+import { Paper } from "./views/Paper";
+import { RiskBook } from "./views/RiskBook";
+import { Screener } from "./views/Screener";
+import { Swing } from "./views/Swing";
+import { SymbolView } from "./views/SymbolView";
+import type { Candidate, ScreenStatus, Snapshot, View } from "./types";
+import { readWatchlist, writeWatchlist } from "./watchlist";
+
+export function App() {
+  const [view, setView] = useState<View>("overview");
+  const [symbol, setSymbol] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [status, setStatus] = useState<ScreenStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [watchlist, setWatchlist] = useState<string[]>(() => readWatchlist());
+  const [returnView, setReturnView] = useState<View>("screener");
+  const [symbolMode, setSymbolMode] = useState<"screen" | "swing">("screen");
+  const [universe, setUniverse] = useState(() => localStorage.getItem("nifty-desk-universe") || "nifty500");
+  const [universes, setUniverses] = useState<{ id: string; label: string }[]>([
+    { id: "nifty500", label: "Nifty 500" },
+    { id: "midcap150", label: "Nifty Midcap 150" },
+    { id: "smallcap250", label: "Nifty Smallcap 250" },
+  ]);
+
+  const refresh = useCallback(async () => {
+    const [snap, rows, job] = await Promise.all([
+      getSnapshot(universe),
+      getCandidates(universe),
+      getStatus(universe),
+    ]);
+    setSnapshot(snap);
+    setCandidates(rows);
+    setStatus(job);
+    setError(null);
+  }, [universe]);
+
+  useEffect(() => {
+    getUniverses().then(setUniverses).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    refresh().catch((err: Error) => setError(err.message));
+  }, [refresh]);
+
+  useEffect(() => {
+    if (status?.state !== "running") return;
+    const timer = window.setInterval(() => {
+      getStatus(universe)
+        .then((job) => {
+          setStatus(job);
+          if (job.state === "done") {
+            refresh().catch((err: Error) => setError(err.message));
+          }
+          if (job.state === "error") setError(job.error || "Screen failed");
+        })
+        .catch((err: Error) => setError(err.message));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [status?.state, refresh, universe]);
+
+  function openSymbol(next: string, nextUniverse?: string) {
+    if (nextUniverse && nextUniverse !== universe) {
+      localStorage.setItem("nifty-desk-universe", nextUniverse);
+      setUniverse(nextUniverse);
+      setSnapshot(null);
+      setCandidates([]);
+    }
+    const from = view === "symbol" ? returnView : view;
+    setReturnView(from);
+    setSymbolMode(from === "swing" ? "swing" : "screen");
+    setSymbol(next);
+    setView("symbol");
+  }
+
+  function toggleWatch(next: string) {
+    setWatchlist((current) => {
+      const updated = current.includes(next) ? current.filter((item) => item !== next) : [...current, next];
+      writeWatchlist(updated);
+      return updated;
+    });
+  }
+
+  async function run() {
+    setError(null);
+    try {
+      const job = await startScreen(universe);
+      setStatus(job);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start screen");
+    }
+  }
+
+  const running = status?.state === "running";
+  const progress = status && status.total > 0 ? Math.round((status.chunk / status.total) * 100) : 0;
+  const disclaimer = snapshot?.disclaimer || "Research hypothesis only. Past hit rates are not forecasts. Not financial advice.";
+
+  const label = universes.find((item) => item.id === universe)?.label || "Nifty 500";
+
+  return (
+    <div className="app">
+      <header className="header">
+        <div className="brand">
+          <strong>{label.toUpperCase()}</strong>
+          <span>As of {status?.asof || snapshot?.summary.asof || "—"} · {snapshot?.scored ?? "—"} names</span>
+        </div>
+        <label className="field">
+          Universe
+          <select
+            value={universe}
+            onChange={(event) => {
+              const next = event.target.value;
+              localStorage.setItem("nifty-desk-universe", next);
+              setUniverse(next);
+              setSnapshot(null);
+              setCandidates([]);
+            }}
+          >
+            {universes.map((item) => (
+              <option key={item.id} value={item.id}>{item.label}</option>
+            ))}
+          </select>
+        </label>
+        <nav className="nav">
+          <button className={view === "overview" ? "active" : ""} onClick={() => setView("overview")}>Overview</button>
+          <button className={view === "screener" ? "active" : ""} onClick={() => setView("screener")}>Screener</button>
+          <button className={view === "swing" ? "active" : ""} onClick={() => setView("swing")}>Swing</button>
+          <button className={view === "risk" ? "active" : ""} onClick={() => setView("risk")}>Risk book</button>
+          <button className={view === "paper" ? "active" : ""} onClick={() => setView("paper")}>Paper</button>
+          <button className={view === "symbol" ? "active" : ""} onClick={() => symbol && setView("symbol")} disabled={!symbol}>
+            {symbol || "Symbol"}
+          </button>
+        </nav>
+        <div className="grow" />
+        <div className="runbox">
+          {running && (
+            <div className={status?.total ? "progress" : "progress indeterminate"} title={status?.message}>
+              <div style={{ width: status?.total ? `${progress}%` : undefined }} />
+            </div>
+          )}
+          <div className="muted">{running ? status?.message : status?.state === "error" ? "Last run failed" : "Cache ready"}</div>
+          <button className="primary" onClick={run} disabled={running}>
+            {running ? "Running" : "Run screen"}
+          </button>
+        </div>
+      </header>
+      <div className="banner">{disclaimer} No orders are sent from this desk.</div>
+      {error && <div className="warn-banner">{error}</div>}
+      <main className="main">
+        {!snapshot && !error && <p>Loading the last screen…</p>}
+        {snapshot && view === "overview" && (
+          <Overview snapshot={snapshot} candidates={candidates} onOpen={openSymbol} />
+        )}
+        {view === "screener" && (
+          <Screener rows={candidates} watchlist={watchlist} onToggleWatch={toggleWatch} onOpen={openSymbol} />
+        )}
+        {view === "swing" && <Swing universe={universe} onOpen={openSymbol} />}
+        {view === "symbol" && symbol && (
+          <SymbolView
+            symbol={symbol}
+            universe={universe}
+            mode={symbolMode}
+            watched={watchlist.includes(symbol)}
+            onToggleWatch={toggleWatch}
+            onBack={() => setView(returnView === "symbol" ? "screener" : returnView)}
+          />
+        )}
+        {view === "risk" && <RiskBook universe={universe} candidates={candidates} onOpen={openSymbol} />}
+        {view === "paper" && <Paper universe={universe} candidates={candidates} onOpen={openSymbol} />}
+      </main>
+    </div>
+  );
+}
