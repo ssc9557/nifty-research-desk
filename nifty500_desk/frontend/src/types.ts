@@ -110,7 +110,60 @@ export type Basket = {
   disclaimer: string;
 };
 
-export type View = "overview" | "screener" | "swing" | "symbol" | "risk" | "paper";
+export type View = "overview" | "screener" | "sectors" | "swing" | "symbol" | "risk" | "paper";
+
+export type SectorSummary = {
+  sector: string;
+  count: number;
+  loaded: number;
+};
+
+export type SectorCompany = {
+  symbol: string;
+  company: string;
+  sector: string;
+  price: number | null;
+  market_cap: number | null;
+  revenue: number | null;
+  net_profit: number | null;
+  ebitda: number | null;
+  ebitda_basis: "ttm" | "annual" | null;
+  eps: number | null;
+  trailing_pe: number | null;
+  forward_pe: number | null;
+  price_to_book: number | null;
+  ev_ebitda: number | null;
+  roe: number | null;
+  profit_margin: number | null;
+  operating_margin: number | null;
+  revenue_growth: number | null;
+  earnings_growth: number | null;
+  debt_to_equity: number | null;
+  dividend_yield: number | null;
+  revenue_basis: "ttm" | "annual" | null;
+  profit_basis: "ttm" | "annual" | null;
+  fetched_at: string | null;
+  error: string | null;
+};
+
+export type SectorBoard = {
+  universe: string;
+  sector: string;
+  count: number;
+  loaded: number;
+  rows: SectorCompany[];
+  disclaimer: string;
+};
+
+export type SectorJob = {
+  state: "idle" | "running" | "done" | "error";
+  done: number;
+  total: number;
+  message: string;
+  sector: string | null;
+  universe: string | null;
+  error: string | null;
+};
 
 export type PaperTrade = {
   id?: string;

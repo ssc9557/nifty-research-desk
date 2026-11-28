@@ -4,6 +4,7 @@ import { Overview } from "./views/Overview";
 import { Paper } from "./views/Paper";
 import { RiskBook } from "./views/RiskBook";
 import { Screener } from "./views/Screener";
+import { Sectors } from "./views/Sectors";
 import { Swing } from "./views/Swing";
 import { SymbolView } from "./views/SymbolView";
 import type { Candidate, ScreenStatus, Snapshot, View } from "./types";
@@ -127,6 +128,7 @@ export function App() {
         <nav className="nav">
           <button className={view === "overview" ? "active" : ""} onClick={() => setView("overview")}>Overview</button>
           <button className={view === "screener" ? "active" : ""} onClick={() => setView("screener")}>Screener</button>
+          <button className={view === "sectors" ? "active" : ""} onClick={() => setView("sectors")}>Sectors</button>
           <button className={view === "swing" ? "active" : ""} onClick={() => setView("swing")}>Swing</button>
           <button className={view === "risk" ? "active" : ""} onClick={() => setView("risk")}>Risk book</button>
           <button className={view === "paper" ? "active" : ""} onClick={() => setView("paper")}>Paper</button>
@@ -150,13 +152,14 @@ export function App() {
       <div className="banner">{disclaimer} No orders are sent from this desk.</div>
       {error && <div className="warn-banner">{error}</div>}
       <main className="main">
-        {!snapshot && !error && <p>Loading the last screen…</p>}
+        {!snapshot && !error && view !== "sectors" && <p>Loading the last screen…</p>}
         {snapshot && view === "overview" && (
           <Overview snapshot={snapshot} candidates={candidates} onOpen={openSymbol} />
         )}
         {view === "screener" && (
           <Screener rows={candidates} watchlist={watchlist} onToggleWatch={toggleWatch} onOpen={openSymbol} />
         )}
+        {view === "sectors" && <Sectors universe={universe} onOpen={openSymbol} />}
         {view === "swing" && <Swing universe={universe} onOpen={openSymbol} />}
         {view === "symbol" && symbol && (
           <SymbolView

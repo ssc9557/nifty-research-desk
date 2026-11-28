@@ -193,3 +193,102 @@ def paper_settings(body: PaperSettings) -> dict:
     return _paper(
         lambda: paper_book.update_settings(body.starting_capital, body.risk_pct, body.max_weight)
     )
+
+
+_sector_lock = threading.Lock()
+_sector_job = {
+    "state": "idle",
+    "done": 0,
+    "total": 0,
+    "message": "Idle",
+    "sector": None,
+    "universe": None,
+    "error": None,
+}
+
+
+def _sector_status() -> dict:
+    with _sector_lock:
+        return dict(_sector_job)
+
+
+def _sector_update(**info) -> None:
+    with _sector_lock:
+        _sector_job.update(info)
+
+
+def _refresh_sector(universe: str, sector: str) -> None:
+    import sector_fundamentals
+
+    try:
+        result = sector_fundamentals.refresh_sector(
+            universe,
+            sector,
+            lambda **info: _sector_update(**info, state="running", sector=sector, universe=universe, error=None),
+        )
+        _sector_update(
+            state="done",
+            done=result["total"],
+            total=result["total"],
+            message=f"Loaded {result['loaded']} of {result['total']}",
+            sector=sector,
+            universe=universe,
+            error=None,
+        )
+    except Exception as exc:
+        _sector_update(state="error", message="Fundamentals failed", error=str(exc), sector=sector, universe=universe)
+
+
+@app.get("/api/sectors")
+def sectors(universe: str = "nifty500") -> dict:
+    import sector_fundamentals
+
+    uid = _uid(universe)
+    return {"universe": uid, "sectors": sector_fundamentals.list_sectors(uid)}
+
+
+@app.get("/api/sectors/board")
+def sector_board(universe: str = "nifty500", sector: str = "") -> dict:
+    import sector_fundamentals
+
+    uid = _uid(universe)
+    if not sector.strip():
+        raise HTTPException(status_code=400, detail="Pick a sector")
+    try:
+        return sector_fundamentals.board(uid, sector)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/sectors/status")
+def sector_status() -> dict:
+    return _sector_status()
+
+
+@app.post("/api/sectors/refresh")
+def sector_refresh(universe: str = "nifty500", sector: str = "") -> dict:
+    import sector_fundamentals
+
+    uid = _uid(universe)
+    if not sector.strip():
+        raise HTTPException(status_code=400, detail="Pick a sector")
+    try:
+        sector_fundamentals.sector_members(uid, sector)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    with _sector_lock:
+        if _sector_job["state"] == "running":
+            raise HTTPException(status_code=409, detail="A fundamentals refresh is already running")
+        _sector_job.update(
+            {
+                "state": "running",
+                "done": 0,
+                "total": 0,
+                "message": "Starting fundamentals",
+                "sector": sector.strip(),
+                "universe": uid,
+                "error": None,
+            }
+        )
+    threading.Thread(target=_refresh_sector, args=(uid, sector.strip()), daemon=True).start()
+    return _sector_status()
