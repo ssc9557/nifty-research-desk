@@ -215,7 +215,7 @@ export function App() {
             onBack={() => setView(returnView === "symbol" ? "screener" : returnView)}
           />
         )}
-        {view === "risk" && <RiskBook universe={universe} candidates={candidates} onOpen={openSymbol} />}
+        {view === "risk" && <RiskBook universe={universe} candidates={candidates} snapshot={snapshot} onOpen={openSymbol} />}
         {view === "paper" && <Paper universe={universe} candidates={candidates} onOpen={openSymbol} />}
       </main>
     </div>

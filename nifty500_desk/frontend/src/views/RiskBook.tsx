@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -13,35 +13,57 @@ import { getBasket } from "../api";
 import { Busy } from "../Busy";
 import { Hint } from "../Hint";
 import { num, pct, signedPct } from "../format";
-import type { Basket, Candidate } from "../types";
+import type { Basket, Candidate, Snapshot } from "../types";
 
 export function RiskBook({
   universe,
   candidates,
+  snapshot,
   onOpen,
 }: {
   universe: string;
   candidates: Candidate[];
+  snapshot: Snapshot | null;
   onOpen: (symbol: string) => void;
 }) {
   const [book, setBook] = useState<Basket | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+  const seenSnapshotRef = useRef(false);
 
-  useEffect(() => {
-    let cancel = false;
-    setBook(null);
-    setError(null);
-    getBasket(universe)
+  function loadBasket(nextUniverse: string) {
+    const requestId = ++requestIdRef.current;
+    getBasket(nextUniverse)
       .then((payload) => {
-        if (!cancel) setBook(payload);
+        if (requestId !== requestIdRef.current) return;
+        setBook(payload);
+        setError(null);
       })
       .catch((err: Error) => {
-        if (!cancel) setError(err.message);
+        if (requestId !== requestIdRef.current) return;
+        setError(err.message);
       });
+  }
+
+  useEffect(() => {
+    seenSnapshotRef.current = false;
+    setBook(null);
+    setError(null);
+    loadBasket(universe);
     return () => {
-      cancel = true;
+      requestIdRef.current += 1;
     };
-  }, [universe, candidates]);
+  }, [universe]);
+
+  useEffect(() => {
+    if (!snapshot) return;
+    if (!seenSnapshotRef.current) {
+      // Parent finished the current universe load. The basket request is already in flight.
+      seenSnapshotRef.current = true;
+      return;
+    }
+    loadBasket(universe);
+  }, [universe, snapshot]);
 
   const chartRows = useMemo(() => {
     if (!book) return [];

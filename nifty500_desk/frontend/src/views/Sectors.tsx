@@ -132,25 +132,35 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
     };
   }, [universe, sector]);
 
-  const refreshing = starting || (job?.state === "running" && job.sector === sector && job.universe === universe);
+  const jobRunning = job?.state === "running" && job.sector === sector && job.universe === universe;
+  const refreshing = starting || jobRunning;
 
   useEffect(() => {
-    if (!refreshing) return;
+    if (!jobRunning) return;
+    let cancel = false;
     const timer = window.setInterval(() => {
       Promise.all([getSectorStatus(), getSectorBoard(universe, sector)])
         .then(([status, payload]) => {
+          if (cancel) return;
           setJob(status);
           if (status.sector === sector && status.universe === universe) setBoard(payload);
           if (status.state !== "running") {
             getSectors(universe)
-              .then((next) => setSectors(next.sectors))
+              .then((next) => {
+                if (!cancel) setSectors(next.sectors);
+              })
               .catch(() => undefined);
           }
         })
-        .catch((err: Error) => setError(err.message));
+        .catch((err: Error) => {
+          if (!cancel) setError(err.message);
+        });
     }, 1000);
-    return () => window.clearInterval(timer);
-  }, [refreshing, universe, sector]);
+    return () => {
+      cancel = true;
+      window.clearInterval(timer);
+    };
+  }, [jobRunning, universe, sector]);
 
   async function load() {
     setError(null);
@@ -274,10 +284,13 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
         </div>
         {refreshing && (
           <div className="runbox" style={{ marginTop: 12 }}>
-            <div className={job?.total ? "progress" : "progress indeterminate"} title={job?.message}>
-              <div style={{ width: job?.total ? `${progress}%` : undefined }} />
+            <div
+              className={!starting && job?.total ? "progress" : "progress indeterminate"}
+              title={starting ? undefined : job?.message}
+            >
+              <div style={{ width: !starting && job?.total ? `${progress}%` : undefined }} />
             </div>
-            <Busy label={job?.message || "Starting fundamentals…"} />
+            <Busy label={starting ? "Starting fundamentals…" : job?.message || "Starting fundamentals…"} />
           </div>
         )}
         {job?.state === "error" && job.sector === sector && <p className="error">{job.error || job.message}</p>}
