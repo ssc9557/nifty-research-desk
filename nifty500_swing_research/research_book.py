@@ -366,18 +366,58 @@ def candidates(universe: str = "nifty500") -> list[dict]:
     return _records(ranked.sort_values("score", ascending=False))
 
 
+def _watchlist_row(symbol: str, df: pd.DataFrame | None) -> dict:
+    from watchlist_timing import name_index
+
+    meta = name_index().get(symbol) or {}
+    price = None
+    asof = None
+    stop = None
+    if df is not None and len(df) >= 8:
+        work = df.sort_index()
+        price = round(float(work["close"].iloc[-1]), 2)
+        asof = str(pd.Timestamp(work.index[-1]).date())
+        stop = round(float(work["low"].iloc[-8:].min()), 2)
+    return {
+        "symbol": symbol,
+        "company": meta.get("company") or symbol,
+        "industry": meta.get("industry") or "",
+        "asof": asof,
+        "price": price,
+        "score": None,
+        "exp_move_15d_pct": None,
+        "hit_rate_20d_10pct": None,
+        "rsi14": None,
+        "adx14": None,
+        "roc20": None,
+        "vol_ratio": None,
+        "stop_hint": stop,
+        "risk_pct": round((price - stop) / price * 100, 2) if price and stop and price > stop else None,
+        "rr_to_10pct": None,
+        "adv_inr": None,
+        "reasons": "Loaded from the watchlist. This name was not in the latest ranked screen.",
+        "a_tier": False,
+        "ema20": None,
+        "ema50": None,
+        "dist_52w_high_pct": None,
+    }
+
+
 def symbol_detail(symbol: str, universe: str = "nifty500") -> dict | None:
     ranked = annotate(load_ranked(universe))
-    if ranked.empty:
-        return None
-    hit = ranked[ranked["symbol"] == symbol]
-    if hit.empty:
-        return None
-    row = json.loads(hit.iloc[[0]].to_json(orient="records"))[0]
+    row = None
+    if not ranked.empty:
+        hit = ranked[ranked["symbol"] == symbol]
+        if not hit.empty:
+            row = json.loads(hit.iloc[[0]].to_json(orient="records"))[0]
     frames = load_ohlcv(universe)
     df = frames.get(symbol)
     if df is None or len(df) < 40:
         df = fetch_symbol_ohlcv(symbol, universe)
+    if row is None:
+        if df is None or len(df) < 40:
+            return None
+        row = _watchlist_row(symbol, df)
     bars = []
     ema20 = []
     ema50 = []
@@ -405,13 +445,51 @@ def symbol_detail(symbol: str, universe: str = "nifty500") -> dict | None:
                 ema20.append({"time": day, "value": round(float(e20.loc[ts]), 4)})
             if e50 is not None and pd.notna(e50.loc[ts]):
                 ema50.append({"time": day, "value": round(float(e50.loc[ts]), 4)})
+        last_bar = bars[-1]["time"] if bars else None
+        ranked_asof = str(row.get("asof") or "")
+        if last_bar and last_bar > ranked_asof:
+            row = dict(row)
+            row["asof"] = last_bar
+            row["price"] = bars[-1]["close"]
+            if e20 is not None and pd.notna(e20.iloc[-1]):
+                row["ema20"] = round(float(e20.iloc[-1]), 2)
+            if e50 is not None and pd.notna(e50.iloc[-1]):
+                row["ema50"] = round(float(e50.iloc[-1]), 2)
+            rsi = ta.rsi(work["close"], length=14)
+            if rsi is not None and pd.notna(rsi.iloc[-1]):
+                row["rsi14"] = round(float(rsi.iloc[-1]), 1)
+            adx = ta.adx(work["high"], work["low"], work["close"], length=14)
+            if adx is not None:
+                adx_cols = [c for c in adx.columns if str(c).startswith("ADX_")]
+                if adx_cols and pd.notna(adx[adx_cols[0]].iloc[-1]):
+                    row["adx14"] = round(float(adx[adx_cols[0]].iloc[-1]), 1)
+            roc = ta.roc(work["close"], length=20)
+            if roc is not None and pd.notna(roc.iloc[-1]):
+                row["roc20"] = round(float(roc.iloc[-1]), 2)
+            adv = float((work["close"] * work["volume"]).rolling(20).mean().iloc[-1])
+            if pd.notna(adv):
+                row["adv_inr"] = round(adv, 0)
+            if len(work) >= 8:
+                fresh_stop = round(float(work["low"].iloc[-8:].min()), 2)
+                row["stop_hint"] = fresh_stop
+                px = float(row["price"])
+                row["risk_pct"] = round((px - fresh_stop) / px * 100, 2) if px > fresh_stop else None
+                row["rr_to_10pct"] = round(0.10 / ((px - fresh_stop) / px), 2) if px > fresh_stop else None
+            row["score"] = None
+            row["hit_rate_20d_10pct"] = None
+            row["exp_move_15d_pct"] = None
+            row["a_tier"] = False
+            row["reasons"] = "Price and technicals refreshed from daily bars. Run screen to refresh the ranked score."
     price = row.get("price") or 0
+    stop = row.get("stop_hint")
+    if stop is None and df is not None and len(df) >= 8:
+        stop = round(float(df.sort_index()["low"].iloc[-8:].min()), 2)
     return {
         "row": row,
         "bars": bars,
         "ema20": ema20,
         "ema50": ema50,
-        "stop": row.get("stop_hint"),
+        "stop": stop,
         "target": round(float(price) * 1.10, 2) if price else None,
         "invalidation": "Daily close below the stop hint, or a close back under EMA20 on rising volume.",
         "disclaimer": DISCLAIMER,

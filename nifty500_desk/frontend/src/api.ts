@@ -1,4 +1,4 @@
-import type { Basket, Candidate, PaperBook, PaperTrade, ScreenStatus, SectorBoard, SectorJob, SectorSummary, Snapshot, SwingBoard, SymbolDetail } from "./types";
+import type { Basket, Candidate, PaperBook, PaperTrade, ScreenStatus, SectorBoard, SectorJob, SectorSummary, Snapshot, SwingBoard, SymbolAnalysis, SymbolDetail, WatchBoard } from "./types";
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -33,6 +33,10 @@ export function getStatus(universe: string) {
 
 export function getSymbol(symbol: string, universe: string) {
   return getJson<SymbolDetail>(withUniverse(`/api/symbol/${encodeURIComponent(symbol)}`, universe));
+}
+
+export function getSymbolAnalysis(symbol: string, universe: string) {
+  return getJson<SymbolAnalysis>(withUniverse(`/api/symbol/${encodeURIComponent(symbol)}/analysis`, universe));
 }
 
 export function getBasket(universe: string) {
@@ -100,6 +104,10 @@ export async function refreshSector(universe: string, sector: string): Promise<S
     throw new Error(detail || `${res.status} ${res.statusText}`);
   }
   return res.json() as Promise<SectorJob>;
+}
+
+export function timeWatchlist(payload: { symbols: string[]; text: string; universe: string; refresh?: boolean }) {
+  return postJson<WatchBoard>("/api/watchlist/timing", payload);
 }
 
 export async function startScreen(universe: string): Promise<ScreenStatus> {

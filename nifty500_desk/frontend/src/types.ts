@@ -99,6 +99,87 @@ export type SymbolDetail = {
   disclaimer: string;
 };
 
+export type SymbolAnalysis = {
+  symbol: string;
+  company: string | null;
+  industry: string | null;
+  universe: string;
+  asof: string;
+  price: number | null;
+  verdict: string;
+  bias: "bullish" | "bearish" | "neutral";
+  trend: string;
+  momentum: string;
+  bullets: string[];
+  trend_block: {
+    ema20: number | null;
+    ema50: number | null;
+    ema200: number | null;
+    above_ema20: boolean;
+    above_ema50: boolean;
+    above_ema200: boolean | null;
+    ema_stack_bull: boolean;
+    adx14: number | null;
+    plus_di: number | null;
+    minus_di: number | null;
+    dist_ema20_pct: number | null;
+    dist_ema50_pct: number | null;
+  };
+  momentum_block: {
+    rsi14: number | null;
+    macd: number | null;
+    macd_signal: number | null;
+    macd_hist: number | null;
+    roc20: number | null;
+    stoch_k: number | null;
+    stoch_d: number | null;
+    mfi14: number | null;
+    ret_5d_pct: number | null;
+    ret_20d_pct: number | null;
+  };
+  volatility_block: {
+    atr14: number | null;
+    atr_pct: number | null;
+    bb_lower: number | null;
+    bb_mid: number | null;
+    bb_upper: number | null;
+    bb_pos: number | null;
+    bb_width_pctile: number | null;
+    dist_52w_high_pct: number | null;
+    dist_52w_low_pct: number | null;
+    high_52w: number | null;
+    low_52w: number | null;
+  };
+  volume_block: {
+    vol_ratio: number | null;
+    obv_slope_10d: number | null;
+    mfi14: number | null;
+  };
+  levels: {
+    support_20d: number | null;
+    resistance_20d: number | null;
+    screen_stop: number | null;
+    screen_target_10pct: number | null;
+    screen_risk_pct: number | null;
+    screen_rr: number | null;
+    swing_stop: number | null;
+    swing_target_2r: number | null;
+    swing_risk_pct: number | null;
+    swing_rr: number | null;
+    stop_method: string;
+  };
+  screen: {
+    score: number | null;
+    a_tier: boolean;
+    hit_rate_20d_10pct: number | null;
+    exp_move_15d_pct: number | null;
+    stop_hint: number | null;
+    rr_to_10pct: number | null;
+    reasons: string | null;
+  } | null;
+  disclaimer: string;
+};
+
 export type Point = { date: string; value: number };
 
 export type Basket = {
@@ -110,7 +191,57 @@ export type Basket = {
   disclaimer: string;
 };
 
-export type View = "overview" | "screener" | "sectors" | "swing" | "symbol" | "risk" | "paper";
+export type View = "overview" | "screener" | "sectors" | "swing" | "watchlist" | "symbol" | "risk" | "paper";
+
+export type WatchAction =
+  | "buy_window"
+  | "wait_pullback"
+  | "wait_setup"
+  | "hold"
+  | "trim"
+  | "sell_window"
+  | "no_data";
+
+export type WatchRow = {
+  symbol: string;
+  company: string;
+  industry: string;
+  listed_universe?: string | null;
+  asof?: string | null;
+  price?: number | null;
+  action: WatchAction;
+  action_label: string;
+  when: string;
+  held: boolean;
+  paper_id?: string | null;
+  ema20?: number | null;
+  ema50?: number | null;
+  rsi14?: number | null;
+  adx14?: number | null;
+  roc20?: number | null;
+  dist_ema20_pct?: number | null;
+  buy_zone_low?: number | null;
+  buy_zone_high?: number | null;
+  stop?: number | null;
+  target?: number | null;
+  swing_pass?: boolean;
+  constructive?: boolean;
+  reasons?: string[];
+  error?: string | null;
+  horizon?: string;
+};
+
+export type WatchBoard = {
+  universe: string;
+  asof: string | null;
+  regime_ok: boolean | null;
+  count: number;
+  skipped: string[];
+  counts: Record<string, number>;
+  rules: string[];
+  rows: WatchRow[];
+  disclaimer: string;
+};
 
 export type SectorSummary = {
   sector: string;

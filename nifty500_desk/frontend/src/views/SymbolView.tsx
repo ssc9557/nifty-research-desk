@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { ColorType, CrosshairMode, LineStyle, createChart, type IChartApi } from "lightweight-charts";
-import { crore, inr, num, ratioPct } from "../format";
-import type { SwingRow, SymbolDetail } from "../types";
-import { buyPaper, getPaper, getSwing, getSymbol, sellPaper } from "../api";
+import { crore, inr, num, pct, ratioPct, signedPct } from "../format";
+import type { SwingRow, SymbolAnalysis, SymbolDetail } from "../types";
+import { buyPaper, getPaper, getSwing, getSymbol, getSymbolAnalysis, sellPaper } from "../api";
+
+function biasClass(bias: string) {
+  if (bias === "bullish") return "bull";
+  if (bias === "bearish") return "bear";
+  return "neutral";
+}
 
 export function SymbolView({
   symbol,
@@ -26,6 +32,10 @@ export function SymbolView({
   const [paperId, setPaperId] = useState<string | null>(null);
   const [paperNote, setPaperNote] = useState<string | null>(null);
   const [paperBusy, setPaperBusy] = useState(false);
+  const [analysis, setAnalysis] = useState<SymbolAnalysis | null>(null);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -33,6 +43,9 @@ export function SymbolView({
     setLoading(true);
     setError(null);
     setDetail(null);
+    setAnalysis(null);
+    setAnalysisOpen(false);
+    setAnalysisError(null);
     getSymbol(symbol, universe)
       .then((payload) => {
         if (!cancel) setDetail(payload);
@@ -67,6 +80,20 @@ export function SymbolView({
       cancel = true;
     };
   }, [symbol, universe, mode]);
+
+  async function runAnalysis() {
+    setAnalysisOpen(true);
+    setAnalysisLoading(true);
+    setAnalysisError(null);
+    try {
+      setAnalysis(await getSymbolAnalysis(symbol, universe));
+    } catch (err) {
+      setAnalysis(null);
+      setAnalysisError(err instanceof Error ? err.message : "Analysis failed");
+    } finally {
+      setAnalysisLoading(false);
+    }
+  }
 
   async function paperTrade() {
     setPaperBusy(true);
@@ -126,15 +153,17 @@ export function SymbolView({
     const ema50 = chart.addLineSeries({ color: "#3399ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
     ema20.setData(detail.ema20);
     ema50.setData(detail.ema50);
-    const stop = swingRow?.stop ?? detail.stop;
-    const target = swingRow?.target ?? detail.target;
+    const stop = analysis?.levels.screen_stop ?? swingRow?.stop ?? detail.stop;
+    const target = analysis?.levels.screen_target_10pct ?? swingRow?.target ?? detail.target;
+    const stopTitle = swingRow ? "Swing stop" : analysis ? "Screen stop" : "Stop";
+    const targetTitle = swingRow ? "2R" : "+10%";
     if (stop != null) {
       candles.createPriceLine({
         price: stop,
         color: "#ff4444",
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
-        title: swingRow ? "Swing stop" : "Stop",
+        title: stopTitle,
         axisLabelVisible: true,
       });
     }
@@ -144,7 +173,17 @@ export function SymbolView({
         color: "#00ff88",
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
-        title: swingRow ? "2R" : "+10%",
+        title: targetTitle,
+        axisLabelVisible: true,
+      });
+    }
+    if (analysis?.levels.swing_stop != null && !swingRow) {
+      candles.createPriceLine({
+        price: analysis.levels.swing_stop,
+        color: "#ffaa00",
+        lineWidth: 1,
+        lineStyle: LineStyle.Dotted,
+        title: "Swing stop",
         axisLabelVisible: true,
       });
     }
@@ -166,68 +205,167 @@ export function SymbolView({
       window.removeEventListener("resize", onResize);
       chart.remove();
     };
-  }, [detail, swingRow]);
+  }, [detail, swingRow, analysis]);
 
   const row = detail?.row;
   const reasons = (row?.reasons || "").split(";").map((part) => part.trim()).filter(Boolean);
 
   return (
-    <section className="symbol-layout">
-      <div className="panel">
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
-          <button onClick={onBack}>Back</button>
-          <span className="muted">
-            {swingRow
-              ? "EMA20 orange · EMA50 blue · dashed swing stop and 2R target"
-              : "EMA20 orange · EMA50 blue · dashed stop and +10% target"}
-          </span>
+    <>
+      <section className={`symbol-layout${analysisOpen ? " with-analysis" : ""}`}>
+        <div className="panel">
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+            <button onClick={onBack}>Back</button>
+            <span className="muted">
+              {swingRow
+                ? "EMA20 orange · EMA50 blue · dashed swing stop and 2R target"
+                : "EMA20 orange · EMA50 blue · dashed stop and +10% target"}
+            </span>
+          </div>
+          {loading && <p>Loading daily bars…</p>}
+          {error && <p className="error">{error}</p>}
+          {!loading && detail && detail.bars.length === 0 && <p>No daily bars cached for this symbol.</p>}
+          <div className="chart-box" ref={box} />
         </div>
-        {loading && <p>Loading daily bars…</p>}
-        {error && <p className="error">{error}</p>}
-        {!loading && detail && detail.bars.length === 0 && <p>No daily bars cached for this symbol.</p>}
-        <div className="chart-box" ref={box} />
-      </div>
-      <aside className="panel">
-        <h2>{symbol}</h2>
-        <div className="muted">{row?.company}</div>
-        <div className="muted">{row?.industry}</div>
-        <div className="stat-list">
-          <div><span>Price</span><strong>{inr(row?.price)}</strong></div>
-          <div><span>Score</span><strong>{num(swingRow?.score ?? row?.score, 0)}</strong></div>
-          <div><span>RSI</span><strong>{num(swingRow?.rsi14 ?? row?.rsi14, 1)}</strong></div>
-          <div><span>ADX</span><strong>{num(swingRow?.adx14 ?? row?.adx14, 0)}</strong></div>
-          <div><span>ROC20</span><strong>{num(swingRow?.roc20 ?? row?.roc20, 1)}</strong></div>
-          <div><span>Hit 20d</span><strong>{swingRow ? "—" : ratioPct(row?.hit_rate_20d_10pct, 0)}</strong></div>
-          <div><span>Stop</span><strong className="down">{inr(swingRow?.stop ?? detail?.stop)}</strong></div>
-          <div><span>{swingRow ? "2R target" : "+10% target"}</span><strong className="up">{inr(swingRow?.target ?? detail?.target)}</strong></div>
-          <div><span>Risk</span><strong>{num(swingRow?.risk_pct ?? row?.risk_pct, 1)}%</strong></div>
-          <div><span>RR</span><strong>{num(swingRow?.rr ?? row?.rr_to_10pct, 2)}</strong></div>
-          <div><span>ADV</span><strong>{crore(row?.adv_inr)}</strong></div>
-          <div><span>A-tier</span><strong>{row?.a_tier ? "Yes" : "No"}</strong></div>
-        </div>
-        <p>{swingRow ? "Invalid if price trades through the 8-session low, or if 20 sessions pass with neither the stop nor the 2R target hit." : detail?.invalidation}</p>
-        <div className="reasons">
-          {reasons.map((reason) => (
-            <span key={reason} className="chip">{reason}</span>
-          ))}
-        </div>
-        <div className="actions">
-          <button
-            className={paperId ? "sell" : "primary"}
-            disabled={paperBusy || (!paperId && mode === "swing" && !swingRow)}
-            onClick={paperTrade}
-          >
-            {paperId ? "Paper sell" : "Paper buy"}
-          </button>
-          <button className={watched ? "active" : ""} onClick={() => onToggleWatch(symbol)}>
-            {watched ? "On watchlist" : "Add to watchlist"}
-          </button>
-        </div>
-        {paperNote && <p className="paper-note">{paperNote}</p>}
-        {!paperId && mode === "swing" && !swingRow && (
-          <p className="muted">Paper buy uses the swing stop and 2R target, and this name is not a current swing setup.</p>
-        )}
-      </aside>
-    </section>
+        <aside className="panel">
+          <h2>{symbol}</h2>
+          <div className="muted">{row?.company}</div>
+          <div className="muted">{row?.industry}</div>
+          <div className="stat-list">
+            <div><span>Price</span><strong>{inr(row?.price)}</strong></div>
+            <div><span>Score</span><strong>{num(swingRow?.score ?? row?.score, 0)}</strong></div>
+            <div><span>RSI</span><strong>{num(swingRow?.rsi14 ?? row?.rsi14, 1)}</strong></div>
+            <div><span>ADX</span><strong>{num(swingRow?.adx14 ?? row?.adx14, 0)}</strong></div>
+            <div><span>ROC20</span><strong>{num(swingRow?.roc20 ?? row?.roc20, 1)}</strong></div>
+            <div><span>Hit 20d</span><strong>{swingRow ? "—" : ratioPct(row?.hit_rate_20d_10pct, 0)}</strong></div>
+            <div><span>Stop</span><strong className="down">{inr(swingRow?.stop ?? detail?.stop)}</strong></div>
+            <div><span>{swingRow ? "2R target" : "+10% target"}</span><strong className="up">{inr(swingRow?.target ?? detail?.target)}</strong></div>
+            <div><span>Risk</span><strong>{num(swingRow?.risk_pct ?? row?.risk_pct, 1)}%</strong></div>
+            <div><span>RR</span><strong>{num(swingRow?.rr ?? row?.rr_to_10pct, 2)}</strong></div>
+            <div><span>ADV</span><strong>{crore(row?.adv_inr)}</strong></div>
+            <div><span>A-tier</span><strong>{row?.a_tier ? "Yes" : "No"}</strong></div>
+          </div>
+          <p>{swingRow ? "Invalid if price trades through the 8-session low, or if 20 sessions pass with neither the stop nor the 2R target hit." : detail?.invalidation}</p>
+          <div className="reasons">
+            {reasons.map((reason) => (
+              <span key={reason} className="chip">{reason}</span>
+            ))}
+          </div>
+          <div className="actions">
+            <button className="primary" onClick={runAnalysis} disabled={analysisLoading || loading || Boolean(error)}>
+              {analysisLoading ? "Analysing…" : analysisOpen ? "Refresh analysis" : "Analysis"}
+            </button>
+            <button
+              className={paperId ? "sell" : "primary"}
+              disabled={paperBusy || (!paperId && mode === "swing" && !swingRow)}
+              onClick={paperTrade}
+            >
+              {paperId ? "Paper sell" : "Paper buy"}
+            </button>
+            <button className={watched ? "active" : ""} onClick={() => onToggleWatch(symbol)}>
+              {watched ? "On watchlist" : "Add to watchlist"}
+            </button>
+          </div>
+          {paperNote && <p className="paper-note">{paperNote}</p>}
+          {!paperId && mode === "swing" && !swingRow && (
+            <p className="muted">Paper buy uses the swing stop and 2R target, and this name is not a current swing setup.</p>
+          )}
+        </aside>
+      </section>
+
+      {analysisOpen && (
+        <section className="panel analysis-panel">
+          <div className="verdict">
+            <strong>{analysis?.verdict || (analysisLoading ? "Working…" : "Analysis")}</strong>
+            {analysis && <span className={`chip ${biasClass(analysis.bias)}`}>{analysis.bias}</span>}
+            {analysis && <span className="chip">{analysis.trend}</span>}
+            {analysis && <span className="chip">{analysis.momentum}</span>}
+            {analysis && <span className="muted">As of {analysis.asof} · {inr(analysis.price)}</span>}
+            <button style={{ marginLeft: "auto" }} onClick={() => setAnalysisOpen(false)}>Hide</button>
+          </div>
+          {analysisError && <p className="error">{analysisError}</p>}
+          {analysisLoading && !analysis && <p>Building the daily technical read…</p>}
+          {analysis && (
+            <>
+              <ul className="notes">
+                {analysis.bullets.map((bullet) => (
+                  <li key={bullet}>{bullet}</li>
+                ))}
+              </ul>
+              <div className="analysis-grid">
+                <div className="panel analysis-card">
+                  <h3>Trend</h3>
+                  <div className="stat-list">
+                    <div><span>EMA20</span><strong>{inr(analysis.trend_block.ema20)}</strong></div>
+                    <div><span>EMA50</span><strong>{inr(analysis.trend_block.ema50)}</strong></div>
+                    <div><span>EMA200</span><strong>{inr(analysis.trend_block.ema200)}</strong></div>
+                    <div><span>vs EMA20</span><strong>{signedPct(analysis.trend_block.dist_ema20_pct, 2)}</strong></div>
+                    <div><span>ADX</span><strong>{num(analysis.trend_block.adx14, 1)}</strong></div>
+                    <div><span>+DI / −DI</span><strong>{num(analysis.trend_block.plus_di, 0)} / {num(analysis.trend_block.minus_di, 0)}</strong></div>
+                    <div><span>EMA stack</span><strong>{analysis.trend_block.ema_stack_bull ? "Bull" : "No"}</strong></div>
+                  </div>
+                </div>
+                <div className="panel analysis-card">
+                  <h3>Momentum</h3>
+                  <div className="stat-list">
+                    <div><span>RSI 14</span><strong>{num(analysis.momentum_block.rsi14, 1)}</strong></div>
+                    <div><span>MACD hist</span><strong>{num(analysis.momentum_block.macd_hist, 3)}</strong></div>
+                    <div><span>ROC20</span><strong>{signedPct(analysis.momentum_block.roc20, 1)}</strong></div>
+                    <div><span>Stoch K/D</span><strong>{num(analysis.momentum_block.stoch_k, 0)} / {num(analysis.momentum_block.stoch_d, 0)}</strong></div>
+                    <div><span>MFI</span><strong>{num(analysis.momentum_block.mfi14, 1)}</strong></div>
+                    <div><span>5d / 20d</span><strong>{signedPct(analysis.momentum_block.ret_5d_pct, 1)} · {signedPct(analysis.momentum_block.ret_20d_pct, 1)}</strong></div>
+                  </div>
+                </div>
+                <div className="panel analysis-card">
+                  <h3>Volatility & range</h3>
+                  <div className="stat-list">
+                    <div><span>ATR 14</span><strong>{inr(analysis.volatility_block.atr14)}</strong></div>
+                    <div><span>ATR %</span><strong>{pct(analysis.volatility_block.atr_pct, 2)}</strong></div>
+                    <div><span>BB position</span><strong>{num(analysis.volatility_block.bb_pos, 2)}</strong></div>
+                    <div><span>BB width %ile</span><strong>{num(analysis.volatility_block.bb_width_pctile, 2)}</strong></div>
+                    <div><span>vs 52w high</span><strong>{signedPct(analysis.volatility_block.dist_52w_high_pct, 1)}</strong></div>
+                    <div><span>20d support</span><strong>{inr(analysis.levels.support_20d)}</strong></div>
+                    <div><span>20d resistance</span><strong>{inr(analysis.levels.resistance_20d)}</strong></div>
+                  </div>
+                </div>
+                <div className="panel analysis-card">
+                  <h3>Stops & targets</h3>
+                  <div className="stat-list">
+                    <div><span>Screen stop</span><strong className="down">{inr(analysis.levels.screen_stop)}</strong></div>
+                    <div><span>+10% target</span><strong className="up">{inr(analysis.levels.screen_target_10pct)}</strong></div>
+                    <div><span>Screen risk / RR</span><strong>{pct(analysis.levels.screen_risk_pct, 2)} · {num(analysis.levels.screen_rr, 2)}</strong></div>
+                    <div><span>Swing stop</span><strong className="down">{inr(analysis.levels.swing_stop)}</strong></div>
+                    <div><span>2R target</span><strong className="up">{inr(analysis.levels.swing_target_2r)}</strong></div>
+                    <div><span>Swing risk / RR</span><strong>{pct(analysis.levels.swing_risk_pct, 2)} · {num(analysis.levels.swing_rr, 2)}</strong></div>
+                    <div><span>Vol × / OBV</span><strong>{num(analysis.volume_block.vol_ratio, 2)} · {analysis.volume_block.obv_slope_10d != null && analysis.volume_block.obv_slope_10d > 0 ? "up" : analysis.volume_block.obv_slope_10d != null && analysis.volume_block.obv_slope_10d < 0 ? "down" : "—"}</strong></div>
+                  </div>
+                  <p className="muted" style={{ marginTop: 8 }}>{analysis.levels.stop_method}</p>
+                </div>
+              </div>
+              {analysis.screen && (
+                <div className="panel analysis-card">
+                  <h3>Screen context</h3>
+                  <div className="stat-list">
+                    <div><span>Score</span><strong>{num(analysis.screen.score, 0)}</strong></div>
+                    <div><span>A-tier</span><strong>{analysis.screen.a_tier ? "Yes" : "No"}</strong></div>
+                    <div><span>Hit 20d</span><strong>{ratioPct(analysis.screen.hit_rate_20d_10pct, 0)}</strong></div>
+                    <div><span>ATR 15d move</span><strong>{pct(analysis.screen.exp_move_15d_pct, 1)}</strong></div>
+                    <div><span>Screen RR</span><strong>{num(analysis.screen.rr_to_10pct, 2)}</strong></div>
+                  </div>
+                  {analysis.screen.reasons && (
+                    <div className="reasons">
+                      {analysis.screen.reasons.split(";").map((part) => part.trim()).filter(Boolean).map((reason) => (
+                        <span key={reason} className="chip">{reason}</span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              <p className="muted">{analysis.disclaimer}</p>
+            </>
+          )}
+        </section>
+      )}
+    </>
   );
 }
