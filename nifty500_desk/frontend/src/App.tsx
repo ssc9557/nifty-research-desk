@@ -24,7 +24,7 @@ export function App() {
   const [symbolMode, setSymbolMode] = useState<"screen" | "swing">("screen");
   const [universe, setUniverse] = useState(() => localStorage.getItem("nifty-desk-universe") || "nifty500");
   const [starting, setStarting] = useState(false);
-  const [dataEpoch, setDataEpoch] = useState(0);
+  const [parentReady, setParentReady] = useState(false);
   const [universes, setUniverses] = useState<{ id: string; label: string }[]>([
     { id: "nifty500", label: "Nifty 500" },
     { id: "midcap150", label: "Nifty Midcap 150" },
@@ -32,6 +32,7 @@ export function App() {
   ]);
 
   const refresh = useCallback(async () => {
+    setParentReady(false);
     try {
       const [snap, rows, job] = await Promise.all([
         getSnapshot(universe),
@@ -43,7 +44,7 @@ export function App() {
       setStatus(job);
       setError(null);
     } finally {
-      setDataEpoch((value) => value + 1);
+      setParentReady(true);
     }
   }, [universe]);
 
@@ -78,6 +79,7 @@ export function App() {
       setSnapshot(null);
       setCandidates([]);
       setError(null);
+      setParentReady(false);
     }
     const from = view === "symbol" ? returnView : view;
     setReturnView(from);
@@ -136,6 +138,7 @@ export function App() {
               setSnapshot(null);
               setCandidates([]);
               setError(null);
+              setParentReady(false);
             }}
           >
             {universes.map((item) => (
@@ -222,7 +225,7 @@ export function App() {
             onBack={() => setView(returnView === "symbol" ? "screener" : returnView)}
           />
         )}
-        {view === "risk" && <RiskBook universe={universe} candidates={candidates} dataEpoch={dataEpoch} onOpen={openSymbol} />}
+        {view === "risk" && <RiskBook universe={universe} candidates={candidates} parentReady={parentReady} onOpen={openSymbol} />}
         {view === "paper" && <Paper universe={universe} candidates={candidates} onOpen={openSymbol} />}
       </main>
     </div>

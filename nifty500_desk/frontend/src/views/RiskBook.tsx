@@ -18,35 +18,25 @@ import type { Basket, Candidate } from "../types";
 export function RiskBook({
   universe,
   candidates,
-  dataEpoch,
+  parentReady,
   onOpen,
 }: {
   universe: string;
   candidates: Candidate[];
-  dataEpoch: number;
+  parentReady: boolean;
   onOpen: (symbol: string) => void;
 }) {
   const [book, setBook] = useState<Basket | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loadedUniverseRef = useRef<string | null>(null);
-  const pendingEpochRef = useRef<number | null>(null);
-  const mountedRef = useRef(false);
 
   useEffect(() => {
-    const universeChanged = loadedUniverseRef.current !== universe;
-    if (universeChanged) {
+    if (loadedUniverseRef.current !== universe) {
       loadedUniverseRef.current = universe;
-      pendingEpochRef.current = dataEpoch;
       setBook(null);
       setError(null);
-      const alreadyLoaded = mountedRef.current ? false : dataEpoch > 0;
-      mountedRef.current = true;
-      if (!alreadyLoaded) return;
-      pendingEpochRef.current = null;
-    } else if (pendingEpochRef.current !== null) {
-      if (dataEpoch === pendingEpochRef.current) return;
-      pendingEpochRef.current = null;
     }
+    if (!parentReady) return;
     let cancel = false;
     getBasket(universe)
       .then((payload) => {
@@ -61,7 +51,7 @@ export function RiskBook({
     return () => {
       cancel = true;
     };
-  }, [universe, dataEpoch]);
+  }, [universe, parentReady]);
 
   const chartRows = useMemo(() => {
     if (!book) return [];
