@@ -187,6 +187,39 @@ table.grid tbody tr:hover td { background: #22223a; }
   color: #d5d5e6;
 }
 .chip.hot { background: #3a2c12; color: #ffd27a; }
+.chip.bull { background: #163226; color: var(--up); }
+.chip.bear { background: #3a1c1c; color: var(--down); }
+.chip.neutral { background: #2a2a40; color: #c8c8d4; }
+
+.analysis-panel {
+  margin-top: 14px;
+  display: grid;
+  gap: 12px;
+}
+.analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.analysis-card h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.verdict strong {
+  font-size: 18px;
+}
+.symbol-layout.with-analysis {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
 
 .stack { display: flex; flex-direction: column; gap: 8px; }
 .bar-row { display: grid; grid-template-columns: 160px 1fr 32px; gap: 8px; align-items: center; font-size: 13px; }
@@ -199,6 +232,44 @@ table.grid tbody tr:hover td { background: #22223a; }
 .chart-panel { height: 280px; }
 
 .error { color: var(--down); }
+
+.watch-upload {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 12px;
+  margin: 12px 0;
+}
+.grow-field { min-width: 0; }
+.watch-upload textarea {
+  background: #10101c;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  min-height: 110px;
+  resize: vertical;
+  width: 100%;
+}
+.watch-upload input[type="file"] {
+  background: #10101c;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+}
+table.watch-grid { min-width: 1420px; }
+table.watch-grid td.when {
+  white-space: normal;
+  text-align: left;
+  min-width: 380px;
+  max-width: 480px;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+button.chip { border-radius: 99px; padding: 3px 8px; }
+
+@media (max-width: 900px) {
+  .watch-upload { grid-template-columns: 1fr; }
+}
 
 @media (max-width: 900px) {
   .symbol-layout { grid-template-columns: 1fr; }

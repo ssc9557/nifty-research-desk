@@ -7,6 +7,7 @@ import { Screener } from "./views/Screener";
 import { Sectors } from "./views/Sectors";
 import { Swing } from "./views/Swing";
 import { SymbolView } from "./views/SymbolView";
+import { Watchlist } from "./views/Watchlist";
 import type { Candidate, ScreenStatus, Snapshot, View } from "./types";
 import { readWatchlist, writeWatchlist } from "./watchlist";
 
@@ -85,6 +86,11 @@ export function App() {
     });
   }
 
+  function replaceWatchlist(symbols: string[]) {
+    writeWatchlist(symbols);
+    setWatchlist(symbols);
+  }
+
   async function run() {
     setError(null);
     try {
@@ -130,9 +136,10 @@ export function App() {
           <button className={view === "screener" ? "active" : ""} onClick={() => setView("screener")}>Screener</button>
           <button className={view === "sectors" ? "active" : ""} onClick={() => setView("sectors")}>Sectors</button>
           <button className={view === "swing" ? "active" : ""} onClick={() => setView("swing")}>Swing</button>
+          <button className={view === "watchlist" ? "active" : ""} onClick={() => setView("watchlist")}>Watchlist</button>
           <button className={view === "risk" ? "active" : ""} onClick={() => setView("risk")}>Risk book</button>
           <button className={view === "paper" ? "active" : ""} onClick={() => setView("paper")}>Paper</button>
-          <button className={view === "symbol" ? "active" : ""} onClick={() => symbol && setView("symbol")} disabled={!symbol}>
+          <button className={view === "symbol" ? "active" : ""} onClick={() => setView("symbol")}>
             {symbol || "Symbol"}
           </button>
         </nav>
@@ -152,7 +159,7 @@ export function App() {
       <div className="banner">{disclaimer} No orders are sent from this desk.</div>
       {error && <div className="warn-banner">{error}</div>}
       <main className="main">
-        {!snapshot && !error && view !== "sectors" && <p>Loading the last screen…</p>}
+        {!snapshot && !error && view !== "sectors" && view !== "watchlist" && view !== "paper" && <p>Loading the last screen…</p>}
         {snapshot && view === "overview" && (
           <Overview snapshot={snapshot} candidates={candidates} onOpen={openSymbol} />
         )}
@@ -161,6 +168,36 @@ export function App() {
         )}
         {view === "sectors" && <Sectors universe={universe} onOpen={openSymbol} />}
         {view === "swing" && <Swing universe={universe} onOpen={openSymbol} />}
+        {view === "watchlist" && (
+          <Watchlist universe={universe} watchlist={watchlist} onWatchlist={replaceWatchlist} onOpen={openSymbol} />
+        )}
+        {view === "symbol" && !symbol && (
+          <section className="panel">
+            <h2>Symbol</h2>
+            <p className="muted">Pick a name from the latest screen, then use Analysis for the full daily technical read.</p>
+            <label className="field" style={{ maxWidth: 320, marginTop: 12 }}>
+              Ticker
+              <input
+                list="symbol-picker"
+                placeholder="Type a symbol"
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  const value = (event.target as HTMLInputElement).value.trim().toUpperCase();
+                  if (value) openSymbol(value);
+                }}
+                onChange={(event) => {
+                  const value = event.target.value.trim().toUpperCase();
+                  if (candidates.some((row) => row.symbol === value) || watchlist.includes(value)) openSymbol(value);
+                }}
+              />
+              <datalist id="symbol-picker">
+                {candidates.map((row) => (
+                  <option key={row.symbol} value={row.symbol}>{row.company}</option>
+                ))}
+              </datalist>
+            </label>
+          </section>
+        )}
         {view === "symbol" && symbol && (
           <SymbolView
             symbol={symbol}

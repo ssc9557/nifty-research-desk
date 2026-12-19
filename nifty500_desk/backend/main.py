@@ -121,6 +121,16 @@ def symbol(symbol: str, universe: str = "nifty500") -> dict:
     return detail
 
 
+@app.get("/api/symbol/{symbol}/analysis")
+def symbol_analysis(symbol: str, universe: str = "nifty500") -> dict:
+    from symbol_analysis import analyze_symbol
+
+    try:
+        return analyze_symbol(symbol.upper(), _uid(universe))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @app.get("/api/basket")
 def basket(universe: str = "nifty500") -> dict:
     return book.basket(_uid(universe))
@@ -131,6 +141,30 @@ def swing(universe: str = "nifty500") -> dict:
     from swing_screen import swing_board
 
     return swing_board(_uid(universe))
+
+
+class WatchlistTiming(BaseModel):
+    symbols: list[str] = []
+    text: str = ""
+    universe: str = "nifty500"
+    refresh: bool = True
+
+
+@app.post("/api/watchlist/timing")
+def watchlist_timing(body: WatchlistTiming) -> dict:
+    from watchlist_timing import analyze_watchlist
+
+    try:
+        return analyze_watchlist(body.symbols, body.text, _uid(body.universe), body.refresh)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/watchlist/sample")
+def watchlist_sample() -> dict:
+    from watchlist_timing import sample_csv
+
+    return {"filename": "watchlist-sample.csv", "csv": sample_csv()}
 
 
 class PaperBuy(BaseModel):
