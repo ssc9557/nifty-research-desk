@@ -28,41 +28,31 @@ export function RiskBook({
 }) {
   const [book, setBook] = useState<Basket | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const requestIdRef = useRef(0);
-  const seenSnapshotRef = useRef(false);
+  const loadedUniverseRef = useRef<string | null>(null);
 
-  function loadBasket(nextUniverse: string) {
-    const requestId = ++requestIdRef.current;
-    getBasket(nextUniverse)
+  useEffect(() => {
+    if (loadedUniverseRef.current !== universe) {
+      loadedUniverseRef.current = universe;
+      setBook(null);
+      setError(null);
+    }
+    // Wait for the parent snapshot so the basket is fetched once per completed
+    // screen load, including a retry if an earlier basket request failed.
+    if (!snapshot) return;
+    let cancel = false;
+    getBasket(universe)
       .then((payload) => {
-        if (requestId !== requestIdRef.current) return;
-        setBook(payload);
-        setError(null);
+        if (!cancel) {
+          setBook(payload);
+          setError(null);
+        }
       })
       .catch((err: Error) => {
-        if (requestId !== requestIdRef.current) return;
-        setError(err.message);
+        if (!cancel) setError(err.message);
       });
-  }
-
-  useEffect(() => {
-    seenSnapshotRef.current = false;
-    setBook(null);
-    setError(null);
-    loadBasket(universe);
     return () => {
-      requestIdRef.current += 1;
+      cancel = true;
     };
-  }, [universe]);
-
-  useEffect(() => {
-    if (!snapshot) return;
-    if (!seenSnapshotRef.current) {
-      // Parent finished the current universe load. The basket request is already in flight.
-      seenSnapshotRef.current = true;
-      return;
-    }
-    loadBasket(universe);
   }, [universe, snapshot]);
 
   const chartRows = useMemo(() => {

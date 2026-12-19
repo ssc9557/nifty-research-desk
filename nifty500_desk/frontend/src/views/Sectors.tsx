@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
@@ -76,6 +76,8 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
   const [sectorsLoading, setSectorsLoading] = useState(true);
   const [boardLoading, setBoardLoading] = useState(false);
   const [starting, setStarting] = useState(false);
+  const universeRef = useRef(universe);
+  universeRef.current = universe;
 
   useEffect(() => {
     let cancel = false;
@@ -145,9 +147,10 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
           setJob(status);
           if (status.sector === sector && status.universe === universe) setBoard(payload);
           if (status.state !== "running") {
-            getSectors(universe)
+            const requestedUniverse = universe;
+            getSectors(requestedUniverse)
               .then((next) => {
-                if (!cancel) setSectors(next.sectors);
+                if (universeRef.current === requestedUniverse) setSectors(next.sectors);
               })
               .catch(() => undefined);
           }
