@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getSwing } from "../api";
+import { Busy } from "../Busy";
+import { Hint } from "../Hint";
 import { crore, inr, num } from "../format";
 import type { SwingBoard, SwingRow } from "../types";
 
@@ -45,7 +47,7 @@ export function Swing({ universe, onOpen }: { universe: string; onOpen: (symbol:
   return (
     <>
       {error && <p className="error">{error}</p>}
-      {!board && !error && <p>Building the swing list from cached daily bars…</p>}
+      {!board && !error && <Busy label="Building the swing list from cached daily bars…" />}
       {board && (
         <>
           <section className="panel">
@@ -72,7 +74,9 @@ export function Swing({ universe, onOpen }: { universe: string; onOpen: (symbol:
                 const width = board.scanned ? (count / board.scanned) * 100 : 0;
                 return (
                   <div className="bar-row" key={key}>
-                    <span>{label}</span>
+                    <span>
+                      {key === "rsi" ? <Hint term="rsi14">{label}</Hint> : key === "roc" ? <Hint term="roc20">{label}</Hint> : key === "pullback" ? <Hint term="ema20">{label}</Hint> : label}
+                    </span>
                     <div className={key === "pass" ? "bar" : "bar hot"}><span style={{ width: `${width}%` }} /></div>
                     <strong>{count}</strong>
                   </div>
@@ -95,17 +99,17 @@ export function Swing({ universe, onOpen }: { universe: string; onOpen: (symbol:
                   <tr>
                     <th className="left">Symbol</th>
                     <th className="left">Industry</th>
-                    <th>Score</th>
+                    <th><Hint term="score">Score</Hint></th>
                     <th>Price</th>
-                    <th>vs EMA20</th>
-                    <th>RSI</th>
-                    <th>ADX</th>
-                    <th>ROC20</th>
+                    <th><Hint term="vs_ema20">vs EMA20</Hint></th>
+                    <th><Hint term="rsi14">RSI</Hint></th>
+                    <th><Hint term="adx">ADX</Hint></th>
+                    <th><Hint term="roc20">ROC20</Hint></th>
                     <th>Stop</th>
-                    <th>Risk</th>
+                    <th><Hint term="risk">Risk</Hint></th>
                     <th>2R target</th>
                     <th className="left">Trigger</th>
-                    <th>ADV</th>
+                    <th><Hint term="adv">ADV</Hint></th>
                   </tr>
                 </thead>
                 <tbody>

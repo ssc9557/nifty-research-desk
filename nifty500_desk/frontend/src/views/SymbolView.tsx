@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ColorType, CrosshairMode, LineStyle, createChart, type IChartApi } from "lightweight-charts";
+import { Busy } from "../Busy";
+import { Hint } from "../Hint";
 import { crore, inr, num, pct, ratioPct, signedPct } from "../format";
 import type { SwingRow, SymbolAnalysis, SymbolDetail } from "../types";
 import { buyPaper, getPaper, getSwing, getSymbol, getSymbolAnalysis, sellPaper } from "../api";
@@ -32,6 +34,7 @@ export function SymbolView({
   const [paperId, setPaperId] = useState<string | null>(null);
   const [paperNote, setPaperNote] = useState<string | null>(null);
   const [paperBusy, setPaperBusy] = useState(false);
+  const [swingLoading, setSwingLoading] = useState(false);
   const [analysis, setAnalysis] = useState<SymbolAnalysis | null>(null);
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [analysisLoading, setAnalysisLoading] = useState(false);
@@ -57,15 +60,20 @@ export function SymbolView({
         if (!cancel) setLoading(false);
       });
     if (mode === "swing") {
+      setSwingLoading(true);
       getSwing(universe)
         .then((board) => {
           if (!cancel) setSwingRow(board.rows.find((row) => row.symbol === symbol) || null);
         })
         .catch(() => {
           if (!cancel) setSwingRow(null);
+        })
+        .finally(() => {
+          if (!cancel) setSwingLoading(false);
         });
     } else {
       setSwingRow(null);
+      setSwingLoading(false);
     }
     getPaper()
       .then((book) => {
@@ -218,11 +226,20 @@ export function SymbolView({
             <button onClick={onBack}>Back</button>
             <span className="muted">
               {swingRow
-                ? "EMA20 orange · EMA50 blue · dashed swing stop and 2R target"
-                : "EMA20 orange · EMA50 blue · dashed stop and +10% target"}
+                ? (
+                  <>
+                    <Hint term="ema20">EMA20</Hint> orange · <Hint term="ema50">EMA50</Hint> blue · dashed swing stop and 2R target
+                  </>
+                )
+                : (
+                  <>
+                    <Hint term="ema20">EMA20</Hint> orange · <Hint term="ema50">EMA50</Hint> blue · dashed stop and +10% target
+                  </>
+                )}
             </span>
           </div>
-          {loading && <p>Loading daily bars…</p>}
+          {loading && <Busy label="Loading daily bars…" />}
+          {swingLoading && <Busy label="Loading the swing setup…" />}
           {error && <p className="error">{error}</p>}
           {!loading && detail && detail.bars.length === 0 && <p>No daily bars cached for this symbol.</p>}
           <div className="chart-box" ref={box} />
@@ -233,17 +250,17 @@ export function SymbolView({
           <div className="muted">{row?.industry}</div>
           <div className="stat-list">
             <div><span>Price</span><strong>{inr(row?.price)}</strong></div>
-            <div><span>Score</span><strong>{num(swingRow?.score ?? row?.score, 0)}</strong></div>
-            <div><span>RSI</span><strong>{num(swingRow?.rsi14 ?? row?.rsi14, 1)}</strong></div>
-            <div><span>ADX</span><strong>{num(swingRow?.adx14 ?? row?.adx14, 0)}</strong></div>
-            <div><span>ROC20</span><strong>{num(swingRow?.roc20 ?? row?.roc20, 1)}</strong></div>
-            <div><span>Hit 20d</span><strong>{swingRow ? "—" : ratioPct(row?.hit_rate_20d_10pct, 0)}</strong></div>
+            <div><Hint term="score">Score</Hint><strong>{num(swingRow?.score ?? row?.score, 0)}</strong></div>
+            <div><Hint term="rsi14">RSI</Hint><strong>{num(swingRow?.rsi14 ?? row?.rsi14, 1)}</strong></div>
+            <div><Hint term="adx">ADX</Hint><strong>{num(swingRow?.adx14 ?? row?.adx14, 0)}</strong></div>
+            <div><Hint term="roc20">ROC20</Hint><strong>{num(swingRow?.roc20 ?? row?.roc20, 1)}</strong></div>
+            <div><Hint term="hit20">Hit 20d</Hint><strong>{swingRow ? "—" : ratioPct(row?.hit_rate_20d_10pct, 0)}</strong></div>
             <div><span>Stop</span><strong className="down">{inr(swingRow?.stop ?? detail?.stop)}</strong></div>
             <div><span>{swingRow ? "2R target" : "+10% target"}</span><strong className="up">{inr(swingRow?.target ?? detail?.target)}</strong></div>
-            <div><span>Risk</span><strong>{num(swingRow?.risk_pct ?? row?.risk_pct, 1)}%</strong></div>
-            <div><span>RR</span><strong>{num(swingRow?.rr ?? row?.rr_to_10pct, 2)}</strong></div>
-            <div><span>ADV</span><strong>{crore(row?.adv_inr)}</strong></div>
-            <div><span>A-tier</span><strong>{row?.a_tier ? "Yes" : "No"}</strong></div>
+            <div><Hint term="risk">Risk</Hint><strong>{num(swingRow?.risk_pct ?? row?.risk_pct, 1)}%</strong></div>
+            <div><Hint term="rr">RR</Hint><strong>{num(swingRow?.rr ?? row?.rr_to_10pct, 2)}</strong></div>
+            <div><Hint term="adv">ADV</Hint><strong>{crore(row?.adv_inr)}</strong></div>
+            <div><Hint term="a_tier">A-tier</Hint><strong>{row?.a_tier ? "Yes" : "No"}</strong></div>
           </div>
           <p>{swingRow ? "Invalid if price trades through the 8-session low, or if 20 sessions pass with neither the stop nor the 2R target hit." : detail?.invalidation}</p>
           <div className="reasons">
@@ -253,14 +270,14 @@ export function SymbolView({
           </div>
           <div className="actions">
             <button className="primary" onClick={runAnalysis} disabled={analysisLoading || loading || Boolean(error)}>
-              {analysisLoading ? "Analysing…" : analysisOpen ? "Refresh analysis" : "Analysis"}
+              {analysisLoading ? <Busy label="Analysing…" /> : analysisOpen ? "Refresh analysis" : "Analysis"}
             </button>
             <button
               className={paperId ? "sell" : "primary"}
               disabled={paperBusy || (!paperId && mode === "swing" && !swingRow)}
               onClick={paperTrade}
             >
-              {paperId ? "Paper sell" : "Paper buy"}
+              {paperBusy ? <Busy label={paperId ? "Selling…" : "Buying…"} /> : paperId ? "Paper sell" : "Paper buy"}
             </button>
             <button className={watched ? "active" : ""} onClick={() => onToggleWatch(symbol)}>
               {watched ? "On watchlist" : "Add to watchlist"}
@@ -277,6 +294,7 @@ export function SymbolView({
         <section className="panel analysis-panel">
           <div className="verdict">
             <strong>{analysis?.verdict || (analysisLoading ? "Working…" : "Analysis")}</strong>
+            {analysisLoading && <Busy label="Building the daily technical read…" />}
             {analysis && <span className={`chip ${biasClass(analysis.bias)}`}>{analysis.bias}</span>}
             {analysis && <span className="chip">{analysis.trend}</span>}
             {analysis && <span className="chip">{analysis.momentum}</span>}
@@ -284,7 +302,7 @@ export function SymbolView({
             <button style={{ marginLeft: "auto" }} onClick={() => setAnalysisOpen(false)}>Hide</button>
           </div>
           {analysisError && <p className="error">{analysisError}</p>}
-          {analysisLoading && !analysis && <p>Building the daily technical read…</p>}
+          {analysisLoading && !analysis && <Busy label="Building the daily technical read…" />}
           {analysis && (
             <>
               <ul className="notes">
@@ -296,11 +314,11 @@ export function SymbolView({
                 <div className="panel analysis-card">
                   <h3>Trend</h3>
                   <div className="stat-list">
-                    <div><span>EMA20</span><strong>{inr(analysis.trend_block.ema20)}</strong></div>
-                    <div><span>EMA50</span><strong>{inr(analysis.trend_block.ema50)}</strong></div>
+                    <div><Hint term="ema20">EMA20</Hint><strong>{inr(analysis.trend_block.ema20)}</strong></div>
+                    <div><Hint term="ema50">EMA50</Hint><strong>{inr(analysis.trend_block.ema50)}</strong></div>
                     <div><span>EMA200</span><strong>{inr(analysis.trend_block.ema200)}</strong></div>
-                    <div><span>vs EMA20</span><strong>{signedPct(analysis.trend_block.dist_ema20_pct, 2)}</strong></div>
-                    <div><span>ADX</span><strong>{num(analysis.trend_block.adx14, 1)}</strong></div>
+                    <div><Hint term="vs_ema20">vs EMA20</Hint><strong>{signedPct(analysis.trend_block.dist_ema20_pct, 2)}</strong></div>
+                    <div><Hint term="adx">ADX</Hint><strong>{num(analysis.trend_block.adx14, 1)}</strong></div>
                     <div><span>+DI / −DI</span><strong>{num(analysis.trend_block.plus_di, 0)} / {num(analysis.trend_block.minus_di, 0)}</strong></div>
                     <div><span>EMA stack</span><strong>{analysis.trend_block.ema_stack_bull ? "Bull" : "No"}</strong></div>
                   </div>
@@ -308,9 +326,9 @@ export function SymbolView({
                 <div className="panel analysis-card">
                   <h3>Momentum</h3>
                   <div className="stat-list">
-                    <div><span>RSI 14</span><strong>{num(analysis.momentum_block.rsi14, 1)}</strong></div>
+                    <div><Hint term="rsi14">RSI 14</Hint><strong>{num(analysis.momentum_block.rsi14, 1)}</strong></div>
                     <div><span>MACD hist</span><strong>{num(analysis.momentum_block.macd_hist, 3)}</strong></div>
-                    <div><span>ROC20</span><strong>{signedPct(analysis.momentum_block.roc20, 1)}</strong></div>
+                    <div><Hint term="roc20">ROC20</Hint><strong>{signedPct(analysis.momentum_block.roc20, 1)}</strong></div>
                     <div><span>Stoch K/D</span><strong>{num(analysis.momentum_block.stoch_k, 0)} / {num(analysis.momentum_block.stoch_d, 0)}</strong></div>
                     <div><span>MFI</span><strong>{num(analysis.momentum_block.mfi14, 1)}</strong></div>
                     <div><span>5d / 20d</span><strong>{signedPct(analysis.momentum_block.ret_5d_pct, 1)} · {signedPct(analysis.momentum_block.ret_20d_pct, 1)}</strong></div>
@@ -333,7 +351,7 @@ export function SymbolView({
                   <div className="stat-list">
                     <div><span>Screen stop</span><strong className="down">{inr(analysis.levels.screen_stop)}</strong></div>
                     <div><span>+10% target</span><strong className="up">{inr(analysis.levels.screen_target_10pct)}</strong></div>
-                    <div><span>Screen risk / RR</span><strong>{pct(analysis.levels.screen_risk_pct, 2)} · {num(analysis.levels.screen_rr, 2)}</strong></div>
+                    <div><Hint term="rr">Screen risk / RR</Hint><strong>{pct(analysis.levels.screen_risk_pct, 2)} · {num(analysis.levels.screen_rr, 2)}</strong></div>
                     <div><span>Swing stop</span><strong className="down">{inr(analysis.levels.swing_stop)}</strong></div>
                     <div><span>2R target</span><strong className="up">{inr(analysis.levels.swing_target_2r)}</strong></div>
                     <div><span>Swing risk / RR</span><strong>{pct(analysis.levels.swing_risk_pct, 2)} · {num(analysis.levels.swing_rr, 2)}</strong></div>
@@ -346,11 +364,11 @@ export function SymbolView({
                 <div className="panel analysis-card">
                   <h3>Screen context</h3>
                   <div className="stat-list">
-                    <div><span>Score</span><strong>{num(analysis.screen.score, 0)}</strong></div>
-                    <div><span>A-tier</span><strong>{analysis.screen.a_tier ? "Yes" : "No"}</strong></div>
-                    <div><span>Hit 20d</span><strong>{ratioPct(analysis.screen.hit_rate_20d_10pct, 0)}</strong></div>
-                    <div><span>ATR 15d move</span><strong>{pct(analysis.screen.exp_move_15d_pct, 1)}</strong></div>
-                    <div><span>Screen RR</span><strong>{num(analysis.screen.rr_to_10pct, 2)}</strong></div>
+                    <div><Hint term="score">Score</Hint><strong>{num(analysis.screen.score, 0)}</strong></div>
+                    <div><Hint term="a_tier">A-tier</Hint><strong>{analysis.screen.a_tier ? "Yes" : "No"}</strong></div>
+                    <div><Hint term="hit20">Hit 20d</Hint><strong>{ratioPct(analysis.screen.hit_rate_20d_10pct, 0)}</strong></div>
+                    <div><Hint term="atr15">ATR 15d move</Hint><strong>{pct(analysis.screen.exp_move_15d_pct, 1)}</strong></div>
+                    <div><Hint term="rr">Screen RR</Hint><strong>{num(analysis.screen.rr_to_10pct, 2)}</strong></div>
                   </div>
                   {analysis.screen.reasons && (
                     <div className="reasons">

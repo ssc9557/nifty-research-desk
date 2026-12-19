@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCandidates, getSnapshot, getStatus, getUniverses, startScreen } from "./api";
+import { Busy } from "./Busy";
 import { Overview } from "./views/Overview";
 import { Paper } from "./views/Paper";
 import { RiskBook } from "./views/RiskBook";
@@ -22,6 +23,7 @@ export function App() {
   const [returnView, setReturnView] = useState<View>("screener");
   const [symbolMode, setSymbolMode] = useState<"screen" | "swing">("screen");
   const [universe, setUniverse] = useState(() => localStorage.getItem("nifty-desk-universe") || "nifty500");
+  const [starting, setStarting] = useState(false);
   const [universes, setUniverses] = useState<{ id: string; label: string }[]>([
     { id: "nifty500", label: "Nifty 500" },
     { id: "midcap150", label: "Nifty Midcap 150" },
@@ -93,15 +95,18 @@ export function App() {
 
   async function run() {
     setError(null);
+    setStarting(true);
     try {
       const job = await startScreen(universe);
       setStatus(job);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start screen");
+    } finally {
+      setStarting(false);
     }
   }
 
-  const running = status?.state === "running";
+  const running = starting || status?.state === "running";
   const progress = status && status.total > 0 ? Math.round((status.chunk / status.total) * 100) : 0;
   const disclaimer = snapshot?.disclaimer || "Research hypothesis only. Past hit rates are not forecasts. Not financial advice.";
 
@@ -150,20 +155,22 @@ export function App() {
               <div style={{ width: status?.total ? `${progress}%` : undefined }} />
             </div>
           )}
-          <div className="muted">{running ? status?.message : status?.state === "error" ? "Last run failed" : "Cache ready"}</div>
+          <div className="muted">{running ? status?.message || "Starting screen" : status?.state === "error" ? "Last run failed" : "Cache ready"}</div>
           <button className="primary" onClick={run} disabled={running}>
-            {running ? "Running" : "Run screen"}
+            {running ? <Busy label="Running" /> : "Run screen"}
           </button>
         </div>
       </header>
       <div className="banner">{disclaimer} No orders are sent from this desk.</div>
       {error && <div className="warn-banner">{error}</div>}
       <main className="main">
-        {!snapshot && !error && view !== "sectors" && view !== "watchlist" && view !== "paper" && <p>Loading the last screen…</p>}
+        {!snapshot && !error && view !== "sectors" && view !== "watchlist" && view !== "paper" && (
+          <Busy label="Loading the last screen…" />
+        )}
         {snapshot && view === "overview" && (
           <Overview snapshot={snapshot} candidates={candidates} onOpen={openSymbol} />
         )}
-        {view === "screener" && (
+        {snapshot && view === "screener" && (
           <Screener rows={candidates} watchlist={watchlist} onToggleWatch={toggleWatch} onOpen={openSymbol} />
         )}
         {view === "sectors" && <Sectors universe={universe} onOpen={openSymbol} />}

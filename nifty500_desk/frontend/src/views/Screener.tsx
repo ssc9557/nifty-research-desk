@@ -7,6 +7,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
+import { Hint } from "../Hint";
 import { crore, downloadCsv, inr, num, ratioPct } from "../format";
 import type { Candidate } from "../types";
 
@@ -90,20 +91,20 @@ export function Screener({
       },
       { accessorKey: "symbol", header: "Symbol", meta: { left: true } },
       { accessorKey: "industry", header: "Industry", meta: { left: true } },
-      { accessorKey: "score", header: "Score", cell: ({ getValue }) => num(getValue() as number, 0) },
+      { accessorKey: "score", header: () => <Hint term="score">Score</Hint>, cell: ({ getValue }) => num(getValue() as number, 0) },
       { accessorKey: "price", header: "Price", cell: ({ getValue }) => inr(getValue() as number) },
-      { accessorKey: "rsi14", header: "RSI", cell: ({ getValue }) => num(getValue() as number, 1) },
-      { accessorKey: "adx14", header: "ADX", cell: ({ getValue }) => num(getValue() as number, 0) },
-      { accessorKey: "roc20", header: "ROC20", cell: ({ getValue }) => num(getValue() as number, 1) },
+      { accessorKey: "rsi14", header: () => <Hint term="rsi14">RSI</Hint>, cell: ({ getValue }) => num(getValue() as number, 1) },
+      { accessorKey: "adx14", header: () => <Hint term="adx">ADX</Hint>, cell: ({ getValue }) => num(getValue() as number, 0) },
+      { accessorKey: "roc20", header: () => <Hint term="roc20">ROC20</Hint>, cell: ({ getValue }) => num(getValue() as number, 1) },
       {
         accessorKey: "hit_rate_20d_10pct",
-        header: "Hit20",
+        header: () => <Hint term="hit20">Hit20</Hint>,
         cell: ({ getValue }) => ratioPct(getValue() as number, 0),
       },
-      { accessorKey: "exp_move_15d_pct", header: "ATR15", cell: ({ getValue }) => num(getValue() as number, 1) },
-      { accessorKey: "risk_pct", header: "Risk%", cell: ({ getValue }) => num(getValue() as number, 1) },
-      { accessorKey: "rr_to_10pct", header: "RR", cell: ({ getValue }) => num(getValue() as number, 2) },
-      { accessorKey: "adv_inr", header: "ADV", cell: ({ getValue }) => crore(getValue() as number) },
+      { accessorKey: "exp_move_15d_pct", header: () => <Hint term="atr15">ATR15</Hint>, cell: ({ getValue }) => num(getValue() as number, 1) },
+      { accessorKey: "risk_pct", header: () => <Hint term="risk">Risk%</Hint>, cell: ({ getValue }) => num(getValue() as number, 1) },
+      { accessorKey: "rr_to_10pct", header: () => <Hint term="rr">RR</Hint>, cell: ({ getValue }) => num(getValue() as number, 2) },
+      { accessorKey: "adv_inr", header: () => <Hint term="adv">ADV</Hint>, cell: ({ getValue }) => crore(getValue() as number) },
       {
         accessorKey: "reasons",
         header: "Reasons",
@@ -140,26 +141,26 @@ export function Screener({
           </select>
         </label>
         <label className="field">
-          Min score
+          <Hint term="score">Min score</Hint>
           <input type="number" value={minScore} min={0} onChange={(event) => setMinScore(Number(event.target.value))} />
         </label>
         <label className="field">
-          RSI min
+          <Hint term="rsi14">RSI min</Hint>
           <input type="number" value={rsiMin} onChange={(event) => setRsiMin(Number(event.target.value))} />
         </label>
         <label className="field">
-          RSI max
+          <Hint term="rsi14">RSI max</Hint>
           <input type="number" value={rsiMax} onChange={(event) => setRsiMax(Number(event.target.value))} />
         </label>
         <label className="field">
-          Min RR
+          <Hint term="rr">Min RR</Hint>
           <input type="number" step="0.1" value={minRr} onChange={(event) => setMinRr(Number(event.target.value))} />
         </label>
         <label className="field">
-          Min ADV (Cr)
+          <Hint term="adv">Min ADV (Cr)</Hint>
           <input type="number" value={minAdvCr} onChange={(event) => setMinAdvCr(Number(event.target.value))} />
         </label>
-        <label className="check"><input type="checkbox" checked={aOnly} onChange={(event) => setAOnly(event.target.checked)} /> A-tier only</label>
+        <label className="check"><input type="checkbox" checked={aOnly} onChange={(event) => setAOnly(event.target.checked)} /> <Hint term="a_tier">A-tier only</Hint></label>
         <label className="check"><input type="checkbox" checked={watchOnly} onChange={(event) => setWatchOnly(event.target.checked)} /> Watchlist</label>
         <button
           onClick={() =>

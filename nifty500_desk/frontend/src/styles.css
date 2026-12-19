@@ -80,6 +80,32 @@ button.warn { border-color: var(--amber); color: var(--amber); }
   width: 40%;
   animation: slide 1.1s ease-in-out infinite;
 }
+.busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #2a2a40;
+  border-top-color: var(--up);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex: 0 0 auto;
+}
+button .busy { color: inherit; }
+button .spinner {
+  width: 12px;
+  height: 12px;
+  border-color: #3a3a55;
+  border-top-color: currentColor;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 @keyframes slide {
   0% { transform: translateX(-120%); }
   100% { transform: translateX(320%); }
@@ -232,6 +258,47 @@ table.grid tbody tr:hover td { background: #22223a; }
 .chart-panel { height: 280px; }
 
 .error { color: var(--down); }
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  border-bottom: 1px dotted #7d7d98;
+  cursor: help;
+  outline: none;
+}
+.stat-list .hint,
+.tier .row .hint,
+.card .k .hint {
+  color: inherit;
+}
+.hint:focus-visible {
+  border-bottom-color: var(--amber);
+  color: var(--text);
+}
+.hint-pop {
+  position: fixed;
+  z-index: 80;
+  width: min(320px, calc(100vw - 16px));
+  background: #10101c;
+  border: 1px solid #4a4a6a;
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: 0 10px 28px #00000088;
+  pointer-events: none;
+}
+.hint-pop strong {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.hint-pop p {
+  margin: 0;
+  color: #d0d0de;
+  font-size: 12px;
+  line-height: 1.45;
+}
 
 .watch-upload {
   display: grid;

@@ -8,6 +8,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { getSectorBoard, getSectorStatus, getSectors, refreshSector } from "../api";
+import { Busy } from "../Busy";
 import { downloadCsv, inr, num, pct } from "../format";
 import type { SectorBoard, SectorCompany, SectorJob, SectorSummary } from "../types";
 
@@ -72,12 +73,16 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [sorting, setSorting] = useState<SortingState>([{ id: "market_cap", desc: true }]);
+  const [sectorsLoading, setSectorsLoading] = useState(true);
+  const [boardLoading, setBoardLoading] = useState(false);
+  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     let cancel = false;
     setSector("");
     setBoard(null);
     setError(null);
+    setSectorsLoading(true);
     getSectors(universe)
       .then((payload) => {
         if (cancel) return;
@@ -87,6 +92,9 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
       })
       .catch((err: Error) => {
         if (!cancel) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancel) setSectorsLoading(false);
       });
     return () => {
       cancel = true;
@@ -102,24 +110,29 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
   useEffect(() => {
     if (!sector) {
       setBoard(null);
+      setBoardLoading(false);
       return;
     }
     localStorage.setItem(`nifty-desk-sector:${universe}`, sector);
     let cancel = false;
     setBoard(null);
+    setBoardLoading(true);
     getSectorBoard(universe, sector)
       .then((payload) => {
         if (!cancel) setBoard(payload);
       })
       .catch((err: Error) => {
         if (!cancel) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancel) setBoardLoading(false);
       });
     return () => {
       cancel = true;
     };
   }, [universe, sector]);
 
-  const refreshing = job?.state === "running" && job.sector === sector && job.universe === universe;
+  const refreshing = starting || (job?.state === "running" && job.sector === sector && job.universe === universe);
 
   useEffect(() => {
     if (!refreshing) return;
@@ -141,10 +154,13 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
 
   async function load() {
     setError(null);
+    setStarting(true);
     try {
       setJob(await refreshSector(universe, sector));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load fundamentals");
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -247,7 +263,7 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Symbol or name" />
           </label>
           <button className="primary" onClick={load} disabled={!sector || refreshing}>
-            {refreshing ? "Loading" : board && board.loaded > 0 ? "Refresh fundamentals" : "Load fundamentals"}
+            {refreshing ? <Busy label="Loading" /> : board && board.loaded > 0 ? "Refresh fundamentals" : "Load fundamentals"}
           </button>
           <button
             onClick={() => downloadCsv(`${universe}-${sector || "sector"}.csv`, rows as unknown as Record<string, unknown>[], EXPORT_COLS)}
@@ -261,15 +277,16 @@ export function Sectors({ universe, onOpen }: { universe: string; onOpen: (symbo
             <div className={job?.total ? "progress" : "progress indeterminate"} title={job?.message}>
               <div style={{ width: job?.total ? `${progress}%` : undefined }} />
             </div>
-            <span className="muted">{job?.message}</span>
+            <Busy label={job?.message || "Starting fundamentals…"} />
           </div>
         )}
         {job?.state === "error" && job.sector === sector && <p className="error">{job.error || job.message}</p>}
         {error && <p className="error">{error}</p>}
       </section>
 
-      {!sector && <p className="muted">Choose a sector to list its companies.</p>}
-      {sector && !board && !error && <p>Loading the constituent list…</p>}
+      {sectorsLoading && <Busy label="Loading sectors…" />}
+      {!sectorsLoading && !sector && <p className="muted">Choose a sector to list its companies.</p>}
+      {sector && boardLoading && !board && !error && <Busy label="Loading the constituent list…" />}
       {board && (
         <>
           <section className="cards">
