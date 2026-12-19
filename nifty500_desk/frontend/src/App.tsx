@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCandidates, getSnapshot, getStatus, getUniverses, startScreen } from "./api";
 import { Busy } from "./Busy";
 import { Overview } from "./views/Overview";
@@ -25,6 +25,7 @@ export function App() {
   const [universe, setUniverse] = useState(() => localStorage.getItem("nifty-desk-universe") || "nifty500");
   const [starting, setStarting] = useState(false);
   const [parentReady, setParentReady] = useState(false);
+  const refreshIdRef = useRef(0);
   const [universes, setUniverses] = useState<{ id: string; label: string }[]>([
     { id: "nifty500", label: "Nifty 500" },
     { id: "midcap150", label: "Nifty Midcap 150" },
@@ -32,6 +33,7 @@ export function App() {
   ]);
 
   const refresh = useCallback(async () => {
+    const refreshId = ++refreshIdRef.current;
     setParentReady(false);
     try {
       const [snap, rows, job] = await Promise.all([
@@ -39,12 +41,16 @@ export function App() {
         getCandidates(universe),
         getStatus(universe),
       ]);
+      if (refreshId !== refreshIdRef.current) return;
       setSnapshot(snap);
       setCandidates(rows);
       setStatus(job);
       setError(null);
+    } catch (err) {
+      if (refreshId !== refreshIdRef.current) return;
+      throw err;
     } finally {
-      setParentReady(true);
+      if (refreshId === refreshIdRef.current) setParentReady(true);
     }
   }, [universe]);
 
@@ -75,6 +81,7 @@ export function App() {
   function openSymbol(next: string, nextUniverse?: string) {
     if (nextUniverse && nextUniverse !== universe) {
       localStorage.setItem("nifty-desk-universe", nextUniverse);
+      refreshIdRef.current += 1;
       setUniverse(nextUniverse);
       setSnapshot(null);
       setCandidates([]);
@@ -134,6 +141,7 @@ export function App() {
             onChange={(event) => {
               const next = event.target.value;
               localStorage.setItem("nifty-desk-universe", next);
+              refreshIdRef.current += 1;
               setUniverse(next);
               setSnapshot(null);
               setCandidates([]);
