@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -10,26 +10,40 @@ import {
   YAxis,
 } from "recharts";
 import { getBasket } from "../api";
+import { Busy } from "../Busy";
+import { Hint } from "../Hint";
 import { num, pct, signedPct } from "../format";
 import type { Basket, Candidate } from "../types";
 
 export function RiskBook({
   universe,
   candidates,
+  parentReady,
   onOpen,
 }: {
   universe: string;
   candidates: Candidate[];
+  parentReady: boolean;
   onOpen: (symbol: string) => void;
 }) {
   const [book, setBook] = useState<Basket | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loadedUniverseRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (loadedUniverseRef.current !== universe) {
+      loadedUniverseRef.current = universe;
+      setBook(null);
+      setError(null);
+    }
+    if (!parentReady) return;
     let cancel = false;
     getBasket(universe)
       .then((payload) => {
-        if (!cancel) setBook(payload);
+        if (!cancel) {
+          setBook(payload);
+          setError(null);
+        }
       })
       .catch((err: Error) => {
         if (!cancel) setError(err.message);
@@ -37,7 +51,7 @@ export function RiskBook({
     return () => {
       cancel = true;
     };
-  }, [universe, candidates]);
+  }, [universe, parentReady]);
 
   const chartRows = useMemo(() => {
     if (!book) return [];
@@ -64,13 +78,16 @@ export function RiskBook({
   return (
     <>
       {error && <p className="error">{error}</p>}
+      {!book && !error && <Busy label="Loading the risk book…" />}
+      {book && (
+      <>
       <section className="metrics">
         <article className="card"><div className="k">Basket return (window)</div><div className="v">{signedPct((metrics?.basket_total_return_9mo || 0) * 100, 1)}</div></article>
         <article className="card"><div className="k">Basket Sharpe</div><div className="v">{num(metrics?.basket_sharpe, 2)}</div></article>
         <article className="card"><div className="k">Max drawdown</div><div className="v down">{pct((metrics?.basket_max_dd || 0) * 100, 1)}</div></article>
         <article className="card"><div className="k">Daily VaR 95%</div><div className="v">{pct((metrics?.basket_var95_daily || 0) * 100, 2)}</div></article>
         <article className="card"><div className="k">Corr to benchmark</div><div className="v">{num(metrics?.corr_to_nifty, 2)}</div></article>
-        <article className="card"><div className="k">Median risk / RR</div><div className="v">{num(metrics?.median_risk_pct_top15, 1)}% · {num(metrics?.median_rr_top15, 2)}</div></article>
+        <article className="card"><div className="k"><Hint term="rr">Median risk / RR</Hint></div><div className="v">{num(metrics?.median_risk_pct_top15, 1)}% · {num(metrics?.median_rr_top15, 2)}</div></article>
       </section>
 
       <section className="panel">
@@ -120,7 +137,7 @@ export function RiskBook({
             </div>
           ))}
         </div>
-        <h2 style={{ marginTop: 18 }}>A-tier industry counts</h2>
+        <h2 style={{ marginTop: 18 }}><Hint term="a_tier">A-tier industry counts</Hint></h2>
         <div className="stack">
           {tierCounts.map(([name, count]) => (
             <div className="bar-row" key={name}>
@@ -141,6 +158,8 @@ export function RiskBook({
         </ul>
         <p className="muted">These limits describe how a swing book can be framed. This desk does not size positions or send orders.</p>
       </section>
+      </>
+      )}
     </>
   );
 }

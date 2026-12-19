@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { buyPaper, getPaper, quotePaper, savePaperSettings, sellPaper } from "../api";
+import { Busy } from "../Busy";
+import { Hint } from "../Hint";
 import { inr, num, ratioPct } from "../format";
 import type { Candidate, PaperBook, PaperTrade } from "../types";
 
@@ -28,6 +30,9 @@ export function Paper({
   const [quote, setQuote] = useState<PaperTrade | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [quoting, setQuoting] = useState(false);
+  const [sellingId, setSellingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [capital, setCapital] = useState("");
   const [riskPct, setRiskPct] = useState("");
   const [maxWeight, setMaxWeight] = useState("");
@@ -52,11 +57,13 @@ export function Paper({
   useEffect(() => {
     if (!typed || !known.has(typed)) {
       setQuote(null);
+      setQuoting(false);
       setQuoteError(typed.length >= 3 && !known.has(typed) ? `${typed} is not in this universe` : null);
       return;
     }
     let cancel = false;
     setQuote(null);
+    setQuoting(true);
     quotePaper(typed, universe, setup)
       .then((plan) => {
         if (!cancel) {
@@ -69,6 +76,9 @@ export function Paper({
           setQuote(null);
           setQuoteError(err.message);
         }
+      })
+      .finally(() => {
+        if (!cancel) setQuoting(false);
       });
     return () => {
       cancel = true;
@@ -90,6 +100,7 @@ export function Paper({
 
   async function sell(id: string) {
     setBusy(true);
+    setSellingId(id);
     try {
       setBook(await sellPaper(id));
       setError(null);
@@ -97,11 +108,13 @@ export function Paper({
       setError(err instanceof Error ? err.message : "Paper sell failed");
     } finally {
       setBusy(false);
+      setSellingId(null);
     }
   }
 
   async function saveSettings() {
     setBusy(true);
+    setSaving(true);
     try {
       const next = await savePaperSettings({
         starting_capital: Number(capital),
@@ -114,6 +127,7 @@ export function Paper({
       setError(err instanceof Error ? err.message : "Could not save settings");
     } finally {
       setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -122,7 +136,7 @@ export function Paper({
   return (
     <>
       {error && <p className="error">{error}</p>}
-      {!book && !error && <p>Loading the paper book…</p>}
+      {!book && !error && <Busy label="Loading the paper book…" />}
       {book && (
         <>
           <section className="cards">
@@ -166,9 +180,10 @@ export function Paper({
                 disabled={!quote || busy || Boolean(book.open.some((trade) => trade.symbol === typed && trade.universe === universe))}
                 onClick={buy}
               >
-                Paper buy
+                {busy && !sellingId && !saving ? <Busy label="Buying…" /> : "Paper buy"}
               </button>
             </div>
+            {quoting && <Busy label="Pricing the paper buy…" />}
             {quoteError && <p className="paper-note error">{quoteError}</p>}
             {quote && (
               <div className="stat-list">
@@ -180,12 +195,12 @@ export function Paper({
                 <div><span>Risk ₹</span><strong>{inr(quote.planned_risk_inr)}</strong></div>
                 <div><span>Risk / equity</span><strong>{num(quote.risk_pct_of_equity, 2)}%</strong></div>
                 <div><span>Weight</span><strong>{num(quote.weight_pct, 2)}%</strong></div>
-                <div><span>R multiple</span><strong>{num(quote.rr, 2)}</strong></div>
-                <div><span>Stop distance</span><strong>{num(quote.risk_pct_price, 2)}%</strong></div>
+                <div><Hint term="rr">R multiple</Hint><strong>{num(quote.rr, 2)}</strong></div>
+                <div><Hint term="risk">Stop distance</Hint><strong>{num(quote.risk_pct_price, 2)}%</strong></div>
                 <div><span>Buy charges</span><strong>{inr(quote.charges_in)}</strong></div>
                 <div><span>Cash after</span><strong>{inr(quote.cash_after)}</strong></div>
                 <div><span>Sizing bound</span><strong>{quote.binding}</strong></div>
-                <div><span>ADV used</span><strong>{quote.adv_participation_pct == null ? "—" : `${num(quote.adv_participation_pct, 3)}%`}</strong></div>
+                <div><Hint term="adv">ADV used</Hint><strong>{quote.adv_participation_pct == null ? "—" : `${num(quote.adv_participation_pct, 3)}%`}</strong></div>
               </div>
             )}
             {quote?.wide_stop && <p className="paper-note">Stop is more than 7% away. The book still sizes it, and the share count falls so the rupee risk stays inside the risk %.</p>}
@@ -232,7 +247,7 @@ export function Paper({
                             if (trade.id) sell(trade.id);
                           }}
                         >
-                          Paper sell
+                          {sellingId === trade.id ? <Busy label="Selling…" /> : "Paper sell"}
                         </button>
                       </td>
                     </tr>
@@ -295,7 +310,7 @@ export function Paper({
                 Max name weight %
                 <input value={maxWeight} onChange={(event) => setMaxWeight(event.target.value)} />
               </label>
-              <button disabled={busy} onClick={saveSettings}>Save</button>
+              <button disabled={busy} onClick={saveSettings}>{saving ? <Busy label="Saving…" /> : "Save"}</button>
             </div>
             {lockedCapital && <p className="muted">Starting capital stays fixed after the first paper trade. Risk % and max weight apply to the next buy.</p>}
           </section>

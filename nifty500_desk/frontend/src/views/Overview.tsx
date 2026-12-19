@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Hint } from "../Hint";
 import { inr, moveColor, num, ratioPct, signedPct } from "../format";
 import type { Candidate, Snapshot } from "../types";
 
@@ -62,7 +63,7 @@ export function Overview({
     <>
       <section className="cards">
         <article className="card">
-          <div className="k">Benchmark RSI 14</div>
+          <div className="k"><Hint term="rsi14">Benchmark RSI 14</Hint></div>
           <div className="v">{num(regime?.nifty_rsi14, 1)}</div>
         </article>
         <article className="card">
@@ -72,7 +73,7 @@ export function Overview({
           </div>
         </article>
         <article className="card">
-          <div className="k">Benchmark vs EMA50</div>
+          <div className="k"><Hint term="ema50">Benchmark vs EMA50</Hint></div>
           <div className="v">{regime?.nifty_above_ema50 ? "Above" : "Below"}</div>
         </article>
         <article className="card">
@@ -80,35 +81,46 @@ export function Overview({
           <div className="v">{ratioPct(regime?.pct_universe_ema_stack_bull, 0)}</div>
         </article>
         <article className="card">
-          <div className="k">RSI 48–68 share</div>
+          <div className="k"><Hint term="rsi14">RSI 48–68 share</Hint></div>
           <div className="v">{ratioPct(regime?.pct_universe_rsi_48_68, 0)}</div>
         </article>
         <article className="card">
-          <div className="k">Median 20d +10% hit rate</div>
+          <div className="k"><Hint term="hit20">Median 20d +10% hit rate</Hint></div>
           <div className="v">{ratioPct(snapshot.summary.median_hit_rate_20d, 0)}</div>
         </article>
       </section>
 
       {snapshot.crowded_tape && (
         <div className="warn-banner">
-          Crowded tape — the benchmark is already extended. Prefer reward/risk of at least 2 and RSI at or below 65.
+          Crowded tape — the benchmark is already extended. Prefer <Hint term="rr">reward/risk</Hint> of at least 2 and <Hint term="rsi14">RSI</Hint> at or below 65.
         </div>
       )}
 
       <section className="panel">
-        <h2>A-tier setups ({snapshot.a_tier_count})</h2>
+        <h2><Hint term="a_tier">A-tier setups ({snapshot.a_tier_count})</Hint></h2>
         <p className="muted">
-          Score ≥ 100, RSI 52–66, ROC20 3–18%, 20-session +10% hit rate ≥ 25%, ATR-implied 15-session move ≥ 8%, reward/risk ≥ 1.8.
+          <Hint term="score">Score ≥ 100</Hint>
+          {", "}
+          <Hint term="rsi14">RSI 52–66</Hint>
+          {", "}
+          <Hint term="roc20">ROC20 3–18%</Hint>
+          {", "}
+          <Hint term="hit20">20-session +10% hit rate ≥ 25%</Hint>
+          {", "}
+          <Hint term="atr15">ATR-implied 15-session move ≥ 8%</Hint>
+          {", "}
+          <Hint term="rr">reward/risk ≥ 1.8</Hint>
+          .
         </p>
         <div className="tier-grid">
           {snapshot.a_tier.map((row) => (
             <button key={row.symbol} className="tier" onClick={() => onOpen(row.symbol)}>
               <div className="sym">{row.symbol}</div>
               <div className="sub">{row.industry}</div>
-              <div className="row"><span>Score</span><strong>{num(row.score, 0)}</strong></div>
-              <div className="row"><span>RSI</span><span>{num(row.rsi14, 1)}</span></div>
-              <div className="row"><span>Hit 20d</span><span>{ratioPct(row.hit_rate_20d_10pct, 0)}</span></div>
-              <div className="row"><span>RR to 10%</span><span>{num(row.rr_to_10pct, 2)}</span></div>
+              <div className="row"><Hint term="score">Score</Hint><strong>{num(row.score, 0)}</strong></div>
+              <div className="row"><Hint term="rsi14">RSI</Hint><span>{num(row.rsi14, 1)}</span></div>
+              <div className="row"><Hint term="hit20">Hit 20d</Hint><span>{ratioPct(row.hit_rate_20d_10pct, 0)}</span></div>
+              <div className="row"><Hint term="rr">RR to 10%</Hint><span>{num(row.rr_to_10pct, 2)}</span></div>
               <div className="row"><span>Price</span><span>{inr(row.price)}</span></div>
             </button>
           ))}
@@ -118,9 +130,9 @@ export function Overview({
       <section className="panel">
         <h2>Feasibility vs setup</h2>
         <div className="legend">
-          <span><i className="swatch" style={{ background: "#5a46a0" }} /> Quieter ATR</span>
-          <span><i className="swatch" style={{ background: "#00ff88" }} /> Wider 15-session range</span>
-          <span><i className="swatch" style={{ background: "#ffaa00" }} /> A-tier ring</span>
+          <span><i className="swatch" style={{ background: "#5a46a0" }} /> <Hint term="atr15">Quieter ATR</Hint></span>
+          <span><i className="swatch" style={{ background: "#00ff88" }} /> <Hint term="atr15">Wider 15-session range</Hint></span>
+          <span><i className="swatch" style={{ background: "#ffaa00" }} /> <Hint term="a_tier">A-tier ring</Hint></span>
         </div>
         <div style={{ width: "100%", height: 380 }}>
           <ResponsiveContainer>
@@ -151,7 +163,13 @@ export function Overview({
                   return (
                     <div className="card">
                       <strong>{point.symbol}</strong>
-                      <div className="muted">Score {point.score.toFixed(0)} · hit {point.hit.toFixed(0)}% · ATR15 {point.exp.toFixed(1)}%</div>
+                      <div className="muted">
+                        <Hint term="score">Score {point.score.toFixed(0)}</Hint>
+                        {" · "}
+                        <Hint term="hit20">hit {point.hit.toFixed(0)}%</Hint>
+                        {" · "}
+                        <Hint term="atr15">ATR15 {point.exp.toFixed(1)}%</Hint>
+                      </div>
                     </div>
                   );
                 }}

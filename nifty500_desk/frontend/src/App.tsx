@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCandidates, getSnapshot, getStatus, getUniverses, startScreen } from "./api";
+import { Busy } from "./Busy";
 import { Overview } from "./views/Overview";
 import { Paper } from "./views/Paper";
 import { RiskBook } from "./views/RiskBook";
@@ -22,6 +23,11 @@ export function App() {
   const [returnView, setReturnView] = useState<View>("screener");
   const [symbolMode, setSymbolMode] = useState<"screen" | "swing">("screen");
   const [universe, setUniverse] = useState(() => localStorage.getItem("nifty-desk-universe") || "nifty500");
+  const [starting, setStarting] = useState(false);
+  const [parentReady, setParentReady] = useState(false);
+  const refreshIdRef = useRef(0);
+  const universeRef = useRef(universe);
+  universeRef.current = universe;
   const [universes, setUniverses] = useState<{ id: string; label: string }[]>([
     { id: "nifty500", label: "Nifty 500" },
     { id: "midcap150", label: "Nifty Midcap 150" },
@@ -29,15 +35,26 @@ export function App() {
   ]);
 
   const refresh = useCallback(async () => {
-    const [snap, rows, job] = await Promise.all([
-      getSnapshot(universe),
-      getCandidates(universe),
-      getStatus(universe),
-    ]);
-    setSnapshot(snap);
-    setCandidates(rows);
-    setStatus(job);
-    setError(null);
+    if (universeRef.current !== universe) return;
+    const refreshId = ++refreshIdRef.current;
+    setParentReady(false);
+    try {
+      const [snap, rows, job] = await Promise.all([
+        getSnapshot(universe),
+        getCandidates(universe),
+        getStatus(universe),
+      ]);
+      if (refreshId !== refreshIdRef.current) return;
+      setSnapshot(snap);
+      setCandidates(rows);
+      setStatus(job);
+      setError(null);
+    } catch (err) {
+      if (refreshId !== refreshIdRef.current) return;
+      throw err;
+    } finally {
+      if (refreshId === refreshIdRef.current) setParentReady(true);
+    }
   }, [universe]);
 
   useEffect(() => {
@@ -50,26 +67,36 @@ export function App() {
 
   useEffect(() => {
     if (status?.state !== "running") return;
+    let cancel = false;
     const timer = window.setInterval(() => {
       getStatus(universe)
         .then((job) => {
+          if (cancel || universeRef.current !== universe) return;
           setStatus(job);
           if (job.state === "done") {
             refresh().catch((err: Error) => setError(err.message));
           }
           if (job.state === "error") setError(job.error || "Screen failed");
         })
-        .catch((err: Error) => setError(err.message));
+        .catch((err: Error) => {
+          if (!cancel && universeRef.current === universe) setError(err.message);
+        });
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancel = true;
+      window.clearInterval(timer);
+    };
   }, [status?.state, refresh, universe]);
 
   function openSymbol(next: string, nextUniverse?: string) {
     if (nextUniverse && nextUniverse !== universe) {
       localStorage.setItem("nifty-desk-universe", nextUniverse);
+      refreshIdRef.current += 1;
       setUniverse(nextUniverse);
       setSnapshot(null);
       setCandidates([]);
+      setError(null);
+      setParentReady(false);
     }
     const from = view === "symbol" ? returnView : view;
     setReturnView(from);
@@ -93,15 +120,18 @@ export function App() {
 
   async function run() {
     setError(null);
+    setStarting(true);
     try {
       const job = await startScreen(universe);
       setStatus(job);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start screen");
+    } finally {
+      setStarting(false);
     }
   }
 
-  const running = status?.state === "running";
+  const running = starting || status?.state === "running";
   const progress = status && status.total > 0 ? Math.round((status.chunk / status.total) * 100) : 0;
   const disclaimer = snapshot?.disclaimer || "Research hypothesis only. Past hit rates are not forecasts. Not financial advice.";
 
@@ -121,9 +151,12 @@ export function App() {
             onChange={(event) => {
               const next = event.target.value;
               localStorage.setItem("nifty-desk-universe", next);
+              refreshIdRef.current += 1;
               setUniverse(next);
               setSnapshot(null);
               setCandidates([]);
+              setError(null);
+              setParentReady(false);
             }}
           >
             {universes.map((item) => (
@@ -150,20 +183,22 @@ export function App() {
               <div style={{ width: status?.total ? `${progress}%` : undefined }} />
             </div>
           )}
-          <div className="muted">{running ? status?.message : status?.state === "error" ? "Last run failed" : "Cache ready"}</div>
+          <div className="muted">{running ? status?.message || "Starting screen" : status?.state === "error" ? "Last run failed" : "Cache ready"}</div>
           <button className="primary" onClick={run} disabled={running}>
-            {running ? "Running" : "Run screen"}
+            {running ? <Busy label="Running" /> : "Run screen"}
           </button>
         </div>
       </header>
       <div className="banner">{disclaimer} No orders are sent from this desk.</div>
       {error && <div className="warn-banner">{error}</div>}
       <main className="main">
-        {!snapshot && !error && view !== "sectors" && view !== "watchlist" && view !== "paper" && <p>Loading the last screen…</p>}
+        {!snapshot && !error && view !== "sectors" && view !== "watchlist" && view !== "paper" && (
+          <Busy label="Loading the last screen…" />
+        )}
         {snapshot && view === "overview" && (
           <Overview snapshot={snapshot} candidates={candidates} onOpen={openSymbol} />
         )}
-        {view === "screener" && (
+        {snapshot && view === "screener" && (
           <Screener rows={candidates} watchlist={watchlist} onToggleWatch={toggleWatch} onOpen={openSymbol} />
         )}
         {view === "sectors" && <Sectors universe={universe} onOpen={openSymbol} />}
@@ -208,7 +243,7 @@ export function App() {
             onBack={() => setView(returnView === "symbol" ? "screener" : returnView)}
           />
         )}
-        {view === "risk" && <RiskBook universe={universe} candidates={candidates} onOpen={openSymbol} />}
+        {view === "risk" && <RiskBook universe={universe} candidates={candidates} parentReady={parentReady} onOpen={openSymbol} />}
         {view === "paper" && <Paper universe={universe} candidates={candidates} onOpen={openSymbol} />}
       </main>
     </div>

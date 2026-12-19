@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { timeWatchlist } from "../api";
+import { Busy } from "../Busy";
+import { Hint } from "../Hint";
 import { downloadCsv, inr, num } from "../format";
 import type { WatchAction, WatchBoard, WatchRow } from "../types";
 import { mergeWatchlist, parseWatchlistText } from "../watchlist";
@@ -131,13 +133,13 @@ export function Watchlist({
             disabled={busy}
             onClick={() => analyze(watchlist, paste)}
           >
-            {busy ? "Timing names…" : "Time buy / sell windows"}
+            {busy ? <Busy label="Timing names…" /> : "Time buy / sell windows"}
           </button>
           <button
             disabled={busy || !watchlist.length}
             onClick={() => analyze(watchlist, "")}
           >
-            Time saved watchlist ({watchlist.length})
+            {busy ? <Busy label="Timing names…" /> : `Time saved watchlist (${watchlist.length})`}
           </button>
           <button
             onClick={() =>
@@ -157,6 +159,7 @@ export function Watchlist({
             Clear watchlist
           </button>
         </div>
+        {busy && <Busy label="Loading daily bars and timing each name…" />}
         {note && <p className="muted">{note}</p>}
         {error && <p className="error">{error}</p>}
         {watchlist.length > 0 && (
@@ -221,8 +224,8 @@ export function Watchlist({
                     <th>Buy zone</th>
                     <th>Stop</th>
                     <th>Target</th>
-                    <th>RSI</th>
-                    <th>vs EMA20</th>
+                    <th><Hint term="rsi14">RSI</Hint></th>
+                    <th><Hint term="vs_ema20">vs EMA20</Hint></th>
                     <th>Held</th>
                   </tr>
                 </thead>
