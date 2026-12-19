@@ -26,6 +26,8 @@ export function App() {
   const [starting, setStarting] = useState(false);
   const [parentReady, setParentReady] = useState(false);
   const refreshIdRef = useRef(0);
+  const universeRef = useRef(universe);
+  universeRef.current = universe;
   const [universes, setUniverses] = useState<{ id: string; label: string }[]>([
     { id: "nifty500", label: "Nifty 500" },
     { id: "midcap150", label: "Nifty Midcap 150" },
@@ -33,6 +35,7 @@ export function App() {
   ]);
 
   const refresh = useCallback(async () => {
+    if (universeRef.current !== universe) return;
     const refreshId = ++refreshIdRef.current;
     setParentReady(false);
     try {
@@ -64,18 +67,25 @@ export function App() {
 
   useEffect(() => {
     if (status?.state !== "running") return;
+    let cancel = false;
     const timer = window.setInterval(() => {
       getStatus(universe)
         .then((job) => {
+          if (cancel || universeRef.current !== universe) return;
           setStatus(job);
           if (job.state === "done") {
             refresh().catch((err: Error) => setError(err.message));
           }
           if (job.state === "error") setError(job.error || "Screen failed");
         })
-        .catch((err: Error) => setError(err.message));
+        .catch((err: Error) => {
+          if (!cancel && universeRef.current === universe) setError(err.message);
+        });
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancel = true;
+      window.clearInterval(timer);
+    };
   }, [status?.state, refresh, universe]);
 
   function openSymbol(next: string, nextUniverse?: string) {
