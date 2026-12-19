@@ -19,11 +19,13 @@ export function RiskBook({
   universe,
   candidates,
   snapshot,
+  parentError,
   onOpen,
 }: {
   universe: string;
   candidates: Candidate[];
   snapshot: Snapshot | null;
+  parentError: string | null;
   onOpen: (symbol: string) => void;
 }) {
   const [book, setBook] = useState<Basket | null>(null);
@@ -36,9 +38,9 @@ export function RiskBook({
       setBook(null);
       setError(null);
     }
-    // Wait for the parent snapshot so the basket is fetched once per completed
-    // screen load, including a retry if an earlier basket request failed.
-    if (!snapshot) return;
+    // Fetch after the parent snapshot arrives, or after that load fails, so the
+    // basket is requested once per completed screen and is not skipped forever.
+    if (!snapshot && !parentError) return;
     let cancel = false;
     getBasket(universe)
       .then((payload) => {
@@ -53,7 +55,7 @@ export function RiskBook({
     return () => {
       cancel = true;
     };
-  }, [universe, snapshot]);
+  }, [universe, snapshot, parentError]);
 
   const chartRows = useMemo(() => {
     if (!book) return [];

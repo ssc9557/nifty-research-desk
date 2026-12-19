@@ -72,6 +72,7 @@ export function App() {
       setUniverse(nextUniverse);
       setSnapshot(null);
       setCandidates([]);
+      setError(null);
     }
     const from = view === "symbol" ? returnView : view;
     setReturnView(from);
@@ -129,6 +130,7 @@ export function App() {
               setUniverse(next);
               setSnapshot(null);
               setCandidates([]);
+              setError(null);
             }}
           >
             {universes.map((item) => (
@@ -215,7 +217,7 @@ export function App() {
             onBack={() => setView(returnView === "symbol" ? "screener" : returnView)}
           />
         )}
-        {view === "risk" && <RiskBook universe={universe} candidates={candidates} snapshot={snapshot} onOpen={openSymbol} />}
+        {view === "risk" && <RiskBook universe={universe} candidates={candidates} snapshot={snapshot} parentError={error} onOpen={openSymbol} />}
         {view === "paper" && <Paper universe={universe} candidates={candidates} onOpen={openSymbol} />}
       </main>
     </div>
