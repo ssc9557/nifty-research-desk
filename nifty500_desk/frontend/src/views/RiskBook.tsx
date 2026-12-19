@@ -13,34 +13,40 @@ import { getBasket } from "../api";
 import { Busy } from "../Busy";
 import { Hint } from "../Hint";
 import { num, pct, signedPct } from "../format";
-import type { Basket, Candidate, Snapshot } from "../types";
+import type { Basket, Candidate } from "../types";
 
 export function RiskBook({
   universe,
   candidates,
-  snapshot,
-  parentError,
+  dataEpoch,
   onOpen,
 }: {
   universe: string;
   candidates: Candidate[];
-  snapshot: Snapshot | null;
-  parentError: string | null;
+  dataEpoch: number;
   onOpen: (symbol: string) => void;
 }) {
   const [book, setBook] = useState<Basket | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loadedUniverseRef = useRef<string | null>(null);
+  const pendingEpochRef = useRef<number | null>(null);
+  const mountedRef = useRef(false);
 
   useEffect(() => {
-    if (loadedUniverseRef.current !== universe) {
+    const universeChanged = loadedUniverseRef.current !== universe;
+    if (universeChanged) {
       loadedUniverseRef.current = universe;
+      pendingEpochRef.current = dataEpoch;
       setBook(null);
       setError(null);
+      const alreadyLoaded = mountedRef.current ? false : dataEpoch > 0;
+      mountedRef.current = true;
+      if (!alreadyLoaded) return;
+      pendingEpochRef.current = null;
+    } else if (pendingEpochRef.current !== null) {
+      if (dataEpoch === pendingEpochRef.current) return;
+      pendingEpochRef.current = null;
     }
-    // Fetch after the parent snapshot arrives, or after that load fails, so the
-    // basket is requested once per completed screen and is not skipped forever.
-    if (!snapshot && !parentError) return;
     let cancel = false;
     getBasket(universe)
       .then((payload) => {
@@ -55,7 +61,7 @@ export function RiskBook({
     return () => {
       cancel = true;
     };
-  }, [universe, snapshot, parentError]);
+  }, [universe, dataEpoch]);
 
   const chartRows = useMemo(() => {
     if (!book) return [];
