@@ -5,11 +5,13 @@ import sys
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+
+from viewer import LIMITS, current_viewer, paper_book_id
 
 RESEARCH = Path(__file__).resolve().parents[2] / "nifty500_swing_research"
 sys.path.insert(0, str(RESEARCH))
@@ -59,6 +61,27 @@ def _uid(universe: str) -> str:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _symbol(symbol: str) -> str:
+    import re
+
+    cleaned = symbol.upper().strip()
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9.&-]{0,19}", cleaned):
+        raise HTTPException(status_code=400, detail="Enter a valid NSE symbol")
+    return cleaned
+
+
+def _paper_response(payload: dict) -> JSONResponse:
+    return JSONResponse(payload, headers={"cache-control": "private, no-store"})
+
+
+def _bind_paper(request: Request) -> dict:
+    import paper_book
+
+    viewer = current_viewer(request)
+    paper_book.set_book_id(paper_book_id(viewer))
+    return viewer
+
+
 def _status() -> dict:
     with _lock:
         return dict(_job)
@@ -100,7 +123,9 @@ def screen_status(universe: str = "nifty500") -> dict:
 
 
 @app.post("/api/screen")
-def start_screen(universe: str = "nifty500") -> dict:
+def start_screen(request: Request, universe: str = "nifty500") -> dict:
+    current_viewer(request)
+    LIMITS.check("screen", 2, 60)
     uid = _uid(universe)
     with _lock:
         if _job["state"] == "running":
@@ -131,18 +156,21 @@ def candidates(universe: str = "nifty500") -> list[dict]:
 
 @app.get("/api/symbol/{symbol}")
 def symbol(symbol: str, universe: str = "nifty500") -> dict:
-    detail = book.symbol_detail(symbol.upper(), _uid(universe))
+    cleaned = _symbol(symbol)
+    detail = book.symbol_detail(cleaned, _uid(universe))
     if detail is None:
-        raise HTTPException(status_code=404, detail=f"{symbol} is not in the latest screen")
+        raise HTTPException(status_code=404, detail=f"{cleaned} is not in the latest screen")
     return detail
 
 
 @app.get("/api/symbol/{symbol}/analysis")
-def symbol_analysis(symbol: str, universe: str = "nifty500") -> dict:
+def symbol_analysis(request: Request, symbol: str, universe: str = "nifty500") -> dict:
     from symbol_analysis import analyze_symbol
 
+    current_viewer(request)
+    LIMITS.check("symbol-analysis", 20, 60)
     try:
-        return analyze_symbol(symbol.upper(), _uid(universe))
+        return analyze_symbol(_symbol(symbol), _uid(universe))
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -167,9 +195,11 @@ class WatchlistTiming(BaseModel):
 
 
 @app.post("/api/watchlist/timing")
-def watchlist_timing(body: WatchlistTiming) -> dict:
+def watchlist_timing(request: Request, body: WatchlistTiming) -> dict:
     from watchlist_timing import analyze_watchlist
 
+    current_viewer(request)
+    LIMITS.check("watchlist", 6, 60)
     try:
         return analyze_watchlist(body.symbols, body.text, _uid(body.universe), body.refresh)
     except ValueError as exc:
@@ -209,39 +239,47 @@ def _paper(call):
 
 
 @app.get("/api/paper")
-def paper() -> dict:
+def paper(request: Request) -> JSONResponse:
     import paper_book
 
-    return paper_book.snapshot()
+    _bind_paper(request)
+    return _paper_response(paper_book.snapshot())
 
 
 @app.get("/api/paper/quote")
-def paper_quote(symbol: str, universe: str = "nifty500", setup: str = "10pct") -> dict:
+def paper_quote(request: Request, symbol: str, universe: str = "nifty500", setup: str = "10pct") -> JSONResponse:
     import paper_book
 
-    return _paper(lambda: paper_book.plan_buy(symbol, _uid(universe), setup))
+    _bind_paper(request)
+    return _paper_response(_paper(lambda: paper_book.plan_buy(_symbol(symbol), _uid(universe), setup)))
 
 
 @app.post("/api/paper/buy")
-def paper_buy(body: PaperBuy) -> dict:
+def paper_buy(request: Request, body: PaperBuy) -> JSONResponse:
     import paper_book
 
-    return _paper(lambda: paper_book.buy(body.symbol, _uid(body.universe), body.setup))
+    _bind_paper(request)
+    LIMITS.check("paper-write", 20, 60)
+    return _paper_response(_paper(lambda: paper_book.buy(_symbol(body.symbol), _uid(body.universe), body.setup)))
 
 
 @app.post("/api/paper/sell")
-def paper_sell(body: PaperSell) -> dict:
+def paper_sell(request: Request, body: PaperSell) -> JSONResponse:
     import paper_book
 
-    return _paper(lambda: paper_book.sell(body.id))
+    _bind_paper(request)
+    LIMITS.check("paper-write", 20, 60)
+    return _paper_response(_paper(lambda: paper_book.sell(body.id)))
 
 
 @app.post("/api/paper/settings")
-def paper_settings(body: PaperSettings) -> dict:
+def paper_settings(request: Request, body: PaperSettings) -> JSONResponse:
     import paper_book
 
-    return _paper(
-        lambda: paper_book.update_settings(body.starting_capital, body.risk_pct, body.max_weight)
+    _bind_paper(request)
+    LIMITS.check("paper-write", 20, 60)
+    return _paper_response(
+        _paper(lambda: paper_book.update_settings(body.starting_capital, body.risk_pct, body.max_weight))
     )
 
 
@@ -316,9 +354,11 @@ def sector_status() -> dict:
 
 
 @app.post("/api/sectors/refresh")
-def sector_refresh(universe: str = "nifty500", sector: str = "") -> dict:
+def sector_refresh(request: Request, universe: str = "nifty500", sector: str = "") -> dict:
     import sector_fundamentals
 
+    current_viewer(request)
+    LIMITS.check("sector-refresh", 2, 60)
     uid = _uid(universe)
     if not sector.strip():
         raise HTTPException(status_code=400, detail="Pick a sector")

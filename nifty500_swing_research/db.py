@@ -54,14 +54,14 @@ def ensure_schema() -> None:
         conn.close()
 
 
-def load_paper() -> dict | None:
+def load_paper(book_id: int = 1) -> dict | None:
     conn = connect()
     if conn is None:
         return None
     try:
         with conn:
             with conn.cursor() as cur:
-                cur.execute("select payload from paper_book where id = 1")
+                cur.execute("select payload from paper_book where id = %s", (book_id,))
                 row = cur.fetchone()
                 if not row:
                     return None
@@ -71,7 +71,7 @@ def load_paper() -> dict | None:
         conn.close()
 
 
-def save_paper(payload: dict) -> None:
+def save_paper(payload: dict, book_id: int = 1) -> None:
     conn = connect()
     if conn is None:
         raise RuntimeError("DATABASE_URL is not set")
@@ -81,10 +81,10 @@ def save_paper(payload: dict) -> None:
                 cur.execute(
                     """
                     insert into paper_book (id, payload, updated_at)
-                    values (1, %s::jsonb, now())
+                    values (%s, %s::jsonb, now())
                     on conflict (id) do update set payload = excluded.payload, updated_at = now()
                     """,
-                    (json.dumps(payload),),
+                    (book_id, json.dumps(payload)),
                 )
     finally:
         conn.close()

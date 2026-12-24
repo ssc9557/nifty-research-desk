@@ -49,12 +49,20 @@ def _normalize(data: dict) -> dict:
     return data
 
 
+_book_id = 1
+
+
+def set_book_id(book_id: int) -> None:
+    global _book_id
+    _book_id = 2 if int(book_id) == 2 else 1
+
+
 def _load() -> dict:
     from db import database_url, load_paper, published, require_store
 
     require_store()
     if database_url():
-        stored = load_paper()
+        stored = load_paper(_book_id)
         return _normalize(stored or _empty())
     if published():
         raise RuntimeError("DATABASE_URL is not set")
@@ -67,7 +75,7 @@ def _save(data: dict) -> None:
     from db import database_url, published, save_paper
 
     if database_url():
-        save_paper(data)
+        save_paper(data, _book_id)
         return
     if published():
         raise RuntimeError("DATABASE_URL is not set")
