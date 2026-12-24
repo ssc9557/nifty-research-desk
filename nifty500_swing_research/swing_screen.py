@@ -213,11 +213,7 @@ def swing_board(universe: str = "nifty500") -> dict:
     if board_path.exists() and board_path.stat().st_mtime >= ohlcv.stat().st_mtime:
         return json.loads(board_path.read_text(encoding="utf-8"))
     board = compute_board(universe)
-    board_path.write_text(json.dumps(board), encoding="utf-8")
-    try:
-        from cache_store import sync
-
-        sync()
-    except Exception:
-        pass
+    tmp = board_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(board), encoding="utf-8")
+    tmp.replace(board_path)
     return board

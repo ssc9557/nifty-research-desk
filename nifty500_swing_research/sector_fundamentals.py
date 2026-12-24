@@ -94,13 +94,9 @@ def _read_cache(universe: str) -> dict:
 def _write_cache(universe: str, data: dict) -> None:
     path = _cache_path(universe)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    try:
-        from cache_store import sync
-
-        sync()
-    except Exception:
-        pass
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    tmp.replace(path)
 
 
 def _members(universe: str) -> list[dict]:
@@ -380,4 +376,10 @@ def refresh_sector(universe: str, sector: str, progress: Callable[..., None] | N
             _write_cache(spec.id, data)
         if progress:
             progress(done=index, total=total, message=f"Fetched {member['symbol']} ({index}/{total})")
+    try:
+        from cache_store import sync
+
+        sync()
+    except Exception:
+        pass
     return {"loaded": loaded, "total": total, "sector": sector.strip(), "universe": spec.id}

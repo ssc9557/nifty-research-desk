@@ -90,34 +90,54 @@ def save_paper(payload: dict) -> None:
         conn.close()
 
 
-def load_cache() -> dict[str, bytes]:
+def load_cache() -> dict[str, tuple[bytes, float | None]]:
     conn = connect()
     if conn is None:
         return {}
     try:
         with conn:
             with conn.cursor() as cur:
-                cur.execute("select path, content from desk_cache")
-                return {path: bytes(content) for path, content in cur.fetchall()}
+                cur.execute("select path, content, mtime from desk_cache")
+                out: dict[str, tuple[bytes, float | None]] = {}
+                for path, content, mtime in cur.fetchall():
+                    out[path] = (bytes(content), float(mtime) if mtime is not None else None)
+                return out
     finally:
         conn.close()
 
 
-def save_cache(files: dict[str, bytes]) -> None:
+def save_cache(files: dict[str, tuple[bytes, float]], generation: int) -> None:
     conn = connect()
     if conn is None:
         return
     try:
         with conn:
             with conn.cursor() as cur:
-                for path, content in files.items():
+                cur.execute(
+                    """
+                    insert into desk_cache_meta (id, generation)
+                    values (1, %s)
+                    on conflict (id) do nothing
+                    """,
+                    (generation,),
+                )
+                cur.execute("select generation from desk_cache_meta where id = 1 for update")
+                current = cur.fetchone()
+                if current and int(current[0]) > generation:
+                    return
+                cur.execute(
+                    "update desk_cache_meta set generation = %s where id = 1",
+                    (generation,),
+                )
+                for path, (content, mtime) in files.items():
                     cur.execute(
                         """
-                        insert into desk_cache (path, content, updated_at)
-                        values (%s, %s, now())
-                        on conflict (path) do update set content = excluded.content, updated_at = now()
+                        insert into desk_cache (path, content, mtime, updated_at)
+                        values (%s, %s, %s, now())
+                        on conflict (path) do update
+                        set content = excluded.content, mtime = excluded.mtime, updated_at = now()
                         """,
-                        (path, content),
+                        (path, content, mtime),
                     )
     finally:
         conn.close()

@@ -94,8 +94,10 @@ def save_ohlcv(frames: dict[str, pd.DataFrame], universe: str = "nifty500") -> N
         slim.index = pd.to_datetime(slim.index)
         payload[sym] = slim
     path = _uni(universe).folder / "ohlcv_cache.pkl"
-    with path.open("wb") as fh:
+    tmp = path.with_suffix(".pkl.tmp")
+    with tmp.open("wb") as fh:
         pickle.dump(payload, fh, protocol=pickle.HIGHEST_PROTOCOL)
+    tmp.replace(path)
 
 
 def load_ohlcv(universe: str = "nifty500") -> dict[str, pd.DataFrame]:
@@ -111,8 +113,10 @@ def upsert_ohlcv(symbol: str, df: pd.DataFrame, universe: str = "nifty500") -> N
     data = load_ohlcv(universe)
     data[symbol] = df
     path = _uni(universe).folder / "ohlcv_cache.pkl"
-    with path.open("wb") as fh:
+    tmp = path.with_suffix(".pkl.tmp")
+    with tmp.open("wb") as fh:
         pickle.dump(data, fh, protocol=pickle.HIGHEST_PROTOCOL)
+    tmp.replace(path)
 
 
 def _flatten_yf(df: pd.DataFrame) -> pd.DataFrame:
