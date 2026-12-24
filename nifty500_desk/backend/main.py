@@ -198,7 +198,7 @@ class WatchlistTiming(BaseModel):
 def watchlist_timing(request: Request, body: WatchlistTiming) -> dict:
     from watchlist_timing import analyze_watchlist
 
-    current_viewer(request)
+    _bind_paper(request)
     LIMITS.check("watchlist", 6, 60)
     try:
         return analyze_watchlist(body.symbols, body.text, _uid(body.universe), body.refresh)

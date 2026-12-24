@@ -1,6 +1,7 @@
 """Local paper book. Fills at the last daily close. Does not send orders."""
 from __future__ import annotations
 
+import contextvars
 import json
 import threading
 from datetime import datetime, timezone
@@ -49,12 +50,15 @@ def _normalize(data: dict) -> dict:
     return data
 
 
-_book_id = 1
+_book_id: contextvars.ContextVar[int] = contextvars.ContextVar("paper_book_id", default=1)
 
 
 def set_book_id(book_id: int) -> None:
-    global _book_id
-    _book_id = 2 if int(book_id) == 2 else 1
+    _book_id.set(2 if int(book_id) == 2 else 1)
+
+
+def _current_book_id() -> int:
+    return 2 if _book_id.get() == 2 else 1
 
 
 def _load() -> dict:
@@ -62,7 +66,7 @@ def _load() -> dict:
 
     require_store()
     if database_url():
-        stored = load_paper(_book_id)
+        stored = load_paper(_current_book_id())
         return _normalize(stored or _empty())
     if published():
         raise RuntimeError("DATABASE_URL is not set")
@@ -75,7 +79,7 @@ def _save(data: dict) -> None:
     from db import database_url, published, save_paper
 
     if database_url():
-        save_paper(data, _book_id)
+        save_paper(data, _current_book_id())
         return
     if published():
         raise RuntimeError("DATABASE_URL is not set")
