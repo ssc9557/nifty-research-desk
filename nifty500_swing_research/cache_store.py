@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import pickle
-import threading
 from pathlib import Path
 
+from cache_io import LOCK, write_bytes
 from db import database_url, load_cache, save_cache
 from universes import all_universes, cache_root
 
@@ -20,8 +20,6 @@ CACHE_NAMES = (
     "nifty_cache.csv",
     "sector_fundamentals.json",
 )
-
-_lock = threading.Lock()
 
 
 def _rel(path: Path) -> str:
@@ -53,7 +51,7 @@ def restore() -> None:
         return
     stored = load_cache()
     root = cache_root().resolve()
-    with _lock:
+    with LOCK:
         for rel, content in stored.items():
             path = (root / rel).resolve()
             if root not in path.parents and path != root:
@@ -62,13 +60,13 @@ def restore() -> None:
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
             if not path.exists():
-                path.write_bytes(content)
+                write_bytes(path, content)
 
 
 def sync() -> None:
     if database_url() == "":
         return
-    with _lock:
+    with LOCK:
         files: dict[str, bytes] = {}
         for spec in all_universes():
             for name in CACHE_NAMES:

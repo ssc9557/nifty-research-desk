@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from viewer import LIMITS, current_viewer, paper_book_id
 
@@ -61,13 +62,21 @@ def _restore_published_store() -> None:
         print(f"published store startup failed: {type(exc).__name__}", flush=True)
 
 
+def _needs_published_store(path: str) -> bool:
+    return path.startswith("/api/") and path != "/api/health"
+
+
 @app.middleware("http")
 async def _retry_published_store(request: Request, call_next):
-    if not _store_ready:
+    if _needs_published_store(request.url.path) and not _store_ready:
         try:
-            _ensure_store()
+            await run_in_threadpool(_ensure_store)
         except Exception as exc:
             print(f"published store retry failed: {type(exc).__name__}", flush=True)
+            return JSONResponse(
+                {"detail": "The published store is not ready yet"},
+                status_code=503,
+            )
     return await call_next(request)
 
 _lock = threading.Lock()
