@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import os
+import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+_cache_root: Path | None = None
+_cache_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -20,25 +24,32 @@ class Universe:
 def _writable(path: Path) -> bool:
     try:
         path.mkdir(parents=True, exist_ok=True)
-        probe = path / ".write_probe"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
+        fd, name = tempfile.mkstemp(prefix=".write_probe.", dir=path)
+        os.close(fd)
+        os.unlink(name)
         return True
     except OSError:
         return False
 
 
 def cache_root() -> Path:
-    override = os.environ.get("NIFTY_CACHE_DIR", "").strip()
-    if override:
-        root = Path(override)
-        root.mkdir(parents=True, exist_ok=True)
+    global _cache_root
+    if _cache_root is not None:
+        return _cache_root
+    with _cache_lock:
+        if _cache_root is not None:
+            return _cache_root
+        override = os.environ.get("NIFTY_CACHE_DIR", "").strip()
+        if override:
+            root = Path(override)
+            root.mkdir(parents=True, exist_ok=True)
+        elif _writable(ROOT):
+            root = ROOT
+        else:
+            root = Path("/tmp/nifty-research-desk")
+            root.mkdir(parents=True, exist_ok=True)
+        _cache_root = root
         return root
-    if _writable(ROOT):
-        return ROOT
-    fallback = Path("/tmp/nifty-research-desk")
-    fallback.mkdir(parents=True, exist_ok=True)
-    return fallback
 
 
 def _spec(uid: str, label: str, csv_name: str, folder: Path, benchmark: str) -> Universe:

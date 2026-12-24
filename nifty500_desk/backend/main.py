@@ -31,19 +31,44 @@ app.add_middleware(
 WEB = (Path(__file__).resolve().parents[2] / "web").resolve()
 
 
-@app.on_event("startup")
-def _restore_published_store() -> None:
+_store_ready = False
+_store_lock = threading.Lock()
+
+
+def _ensure_store() -> None:
+    global _store_ready
+    if _store_ready:
+        return
     research = Path(__file__).resolve().parents[2] / "nifty500_swing_research"
     if str(research) not in sys.path:
         sys.path.insert(0, str(research))
     from db import ensure_schema
     from cache_store import restore
 
-    try:
+    with _store_lock:
+        if _store_ready:
+            return
         ensure_schema()
         restore()
+        _store_ready = True
+
+
+@app.on_event("startup")
+def _restore_published_store() -> None:
+    try:
+        _ensure_store()
     except Exception as exc:
         print(f"published store startup failed: {type(exc).__name__}", flush=True)
+
+
+@app.middleware("http")
+async def _retry_published_store(request: Request, call_next):
+    if not _store_ready:
+        try:
+            _ensure_store()
+        except Exception as exc:
+            print(f"published store retry failed: {type(exc).__name__}", flush=True)
+    return await call_next(request)
 
 _lock = threading.Lock()
 _job = {
