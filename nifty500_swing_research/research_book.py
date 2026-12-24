@@ -94,29 +94,38 @@ def save_ohlcv(frames: dict[str, pd.DataFrame], universe: str = "nifty500") -> N
         slim.index = pd.to_datetime(slim.index)
         payload[sym] = slim
     path = _uni(universe).folder / "ohlcv_cache.pkl"
-    tmp = path.with_suffix(".pkl.tmp")
-    with tmp.open("wb") as fh:
-        pickle.dump(payload, fh, protocol=pickle.HIGHEST_PROTOCOL)
-    tmp.replace(path)
+    from cache_io import LOCK, write_bytes
+
+    blob = pickle.dumps(payload, protocol=pickle.HIGHEST_PROTOCOL)
+    with LOCK:
+        write_bytes(path, blob)
 
 
 def load_ohlcv(universe: str = "nifty500") -> dict[str, pd.DataFrame]:
     path = _uni(universe).folder / "ohlcv_cache.pkl"
-    if not path.exists():
-        return {}
-    with path.open("rb") as fh:
-        data = pickle.load(fh)
-    return data if isinstance(data, dict) else {}
+    from cache_io import LOCK
+
+    with LOCK:
+        if not path.exists():
+            return {}
+        with path.open("rb") as fh:
+            data = pickle.load(fh)
+        return data if isinstance(data, dict) else {}
 
 
 def upsert_ohlcv(symbol: str, df: pd.DataFrame, universe: str = "nifty500") -> None:
-    data = load_ohlcv(universe)
-    data[symbol] = df
+    from cache_io import LOCK, write_bytes
+
     path = _uni(universe).folder / "ohlcv_cache.pkl"
-    tmp = path.with_suffix(".pkl.tmp")
-    with tmp.open("wb") as fh:
-        pickle.dump(data, fh, protocol=pickle.HIGHEST_PROTOCOL)
-    tmp.replace(path)
+    with LOCK:
+        data = {}
+        if path.exists():
+            with path.open("rb") as fh:
+                loaded = pickle.load(fh)
+            if isinstance(loaded, dict):
+                data = loaded
+        data[symbol] = df
+        write_bytes(path, pickle.dumps(data, protocol=pickle.HIGHEST_PROTOCOL))
 
 
 def _flatten_yf(df: pd.DataFrame) -> pd.DataFrame:

@@ -473,9 +473,6 @@ def run_screen(progress_cb=None, universe: str = "nifty500") -> dict:
     except Exception:
         benchmark = None
     save_book(res, close_df, top_records, benchmark, asof, universe)
-    stale_board = spec.folder / "swing_board.json"
-    if stale_board.exists():
-        stale_board.unlink()
     try:
         from cache_store import sync
 

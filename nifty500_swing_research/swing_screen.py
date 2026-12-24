@@ -210,10 +210,15 @@ def swing_board(universe: str = "nifty500") -> dict:
     }
     if not ohlcv.exists():
         return empty
-    if board_path.exists() and board_path.stat().st_mtime >= ohlcv.stat().st_mtime:
-        return json.loads(board_path.read_text(encoding="utf-8"))
+    from cache_io import LOCK, write_bytes
+
+    with LOCK:
+        if board_path.exists() and board_path.stat().st_mtime >= ohlcv.stat().st_mtime:
+            try:
+                return json.loads(board_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                pass
     board = compute_board(universe)
-    tmp = board_path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(board), encoding="utf-8")
-    tmp.replace(board_path)
+    with LOCK:
+        write_bytes(board_path, json.dumps(board).encode("utf-8"))
     return board

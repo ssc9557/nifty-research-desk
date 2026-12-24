@@ -82,21 +82,24 @@ def _cache_path(universe: str):
 
 def _read_cache(universe: str) -> dict:
     path = _cache_path(universe)
-    if not path.exists():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    from cache_io import LOCK
+
+    with LOCK:
+        if not path.exists():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
 
 
 def _write_cache(universe: str, data: dict) -> None:
     path = _cache_path(universe)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    from cache_io import LOCK, write_bytes
+
+    with LOCK:
+        write_bytes(path, json.dumps(data, indent=2).encode("utf-8"))
 
 
 def _members(universe: str) -> list[dict]:
