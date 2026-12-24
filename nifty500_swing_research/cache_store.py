@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pickle
+import threading
 from pathlib import Path
 
 from cache_io import LOCK, write_bytes
@@ -20,6 +21,8 @@ CACHE_NAMES = (
     "nifty_cache.csv",
     "sector_fundamentals.json",
 )
+
+_upload_lock = threading.Lock()
 
 
 def _rel(path: Path) -> str:
@@ -77,5 +80,6 @@ def sync() -> None:
                 if data is None:
                     continue
                 files[_rel(path)] = data
-        if files:
+    if files:
+        with _upload_lock:
             save_cache(files)
