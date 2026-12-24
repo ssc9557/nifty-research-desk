@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 
 from db import database_url, load_cache, save_cache
-from universes import all_universes
+from universes import all_universes, cache_root
 
 CACHE_NAMES = (
     "candidates_ranked.csv",
@@ -25,7 +25,7 @@ _lock = threading.Lock()
 
 
 def _rel(path: Path) -> str:
-    root = Path(__file__).resolve().parent
+    root = cache_root().resolve()
     return str(path.resolve().relative_to(root)).replace("\\", "/")
 
 
@@ -52,7 +52,7 @@ def restore() -> None:
     if database_url() == "":
         return
     stored = load_cache()
-    root = Path(__file__).resolve().parent
+    root = cache_root().resolve()
     with _lock:
         for rel, content in stored.items():
             path = (root / rel).resolve()

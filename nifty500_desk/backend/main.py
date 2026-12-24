@@ -39,8 +39,11 @@ def _restore_published_store() -> None:
     from db import ensure_schema
     from cache_store import restore
 
-    ensure_schema()
-    restore()
+    try:
+        ensure_schema()
+        restore()
+    except Exception as exc:
+        print(f"published store startup failed: {type(exc).__name__}", flush=True)
 
 _lock = threading.Lock()
 _job = {
