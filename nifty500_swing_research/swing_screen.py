@@ -214,4 +214,10 @@ def swing_board(universe: str = "nifty500") -> dict:
         return json.loads(board_path.read_text(encoding="utf-8"))
     board = compute_board(universe)
     board_path.write_text(json.dumps(board), encoding="utf-8")
+    try:
+        from cache_store import sync
+
+        sync()
+    except Exception:
+        pass
     return board

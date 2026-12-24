@@ -39,10 +39,7 @@ def _empty() -> dict:
     return {"version": 1, "settings": dict(DEFAULTS), "seq": 0, "open": [], "closed": []}
 
 
-def _load() -> dict:
-    if not BOOK_PATH.exists():
-        return _empty()
-    data = json.loads(BOOK_PATH.read_text(encoding="utf-8"))
+def _normalize(data: dict) -> dict:
     data.setdefault("settings", dict(DEFAULTS))
     data.setdefault("open", [])
     data.setdefault("closed", [])
@@ -52,7 +49,28 @@ def _load() -> dict:
     return data
 
 
+def _load() -> dict:
+    from db import database_url, load_paper, published, require_store
+
+    require_store()
+    if database_url():
+        stored = load_paper()
+        return _normalize(stored or _empty())
+    if published():
+        raise RuntimeError("DATABASE_URL is not set")
+    if not BOOK_PATH.exists():
+        return _empty()
+    return _normalize(json.loads(BOOK_PATH.read_text(encoding="utf-8")))
+
+
 def _save(data: dict) -> None:
+    from db import database_url, published, save_paper
+
+    if database_url():
+        save_paper(data)
+        return
+    if published():
+        raise RuntimeError("DATABASE_URL is not set")
     BOOK_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 

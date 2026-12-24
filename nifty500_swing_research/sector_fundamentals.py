@@ -95,6 +95,12 @@ def _write_cache(universe: str, data: dict) -> None:
     path = _cache_path(universe)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    try:
+        from cache_store import sync
+
+        sync()
+    except Exception:
+        pass
 
 
 def _members(universe: str) -> list[dict]:

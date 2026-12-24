@@ -6,6 +6,8 @@ import threading
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -23,6 +25,20 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+WEB = (Path(__file__).resolve().parents[2] / "web").resolve()
+
+
+@app.on_event("startup")
+def _restore_published_store() -> None:
+    research = Path(__file__).resolve().parents[2] / "nifty500_swing_research"
+    if str(research) not in sys.path:
+        sys.path.insert(0, str(research))
+    from db import ensure_schema
+    from cache_store import restore
+
+    ensure_schema()
+    restore()
 
 _lock = threading.Lock()
 _job = {
@@ -326,3 +342,29 @@ def sector_refresh(universe: str = "nifty500", sector: str = "") -> dict:
         )
     threading.Thread(target=_refresh_sector, args=(uid, sector.strip()), daemon=True).start()
     return _sector_status()
+
+
+if (WEB / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+
+
+def _spa_file(full_path: str):
+    if full_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Not found")
+    index = WEB / "index.html"
+    candidate = (WEB / full_path).resolve() if full_path else index
+    if full_path and (candidate == WEB or WEB in candidate.parents) and candidate.is_file():
+        return FileResponse(candidate)
+    if index.exists():
+        return FileResponse(index)
+    raise HTTPException(status_code=404, detail="The desk UI has not been built")
+
+
+@app.get("/")
+def spa_root():
+    return _spa_file("")
+
+
+@app.get("/{full_path:path}")
+def spa(full_path: str):
+    return _spa_file(full_path)

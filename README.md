@@ -192,6 +192,17 @@ cd ..
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The UI proxies `/api` to `http://127.0.0.1:8787`.
 
+A published copy serves the built UI and the API from one process:
+
+```bash
+python -m pip install -r requirements.txt
+cd nifty500_desk/frontend && npm install && npm run build && cd ../..
+mkdir -p web && cp -R nifty500_desk/frontend/dist/. web/
+python -m uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+The published desk keeps the paper book and the latest screen cache in Postgres. Prices still come from Yahoo Finance when you press **Run screen**.
+
 `start.ps1` uses `python` on `PATH`, and falls back to the per-user Python 3.12 install on Windows when `python` is not on `PATH`.
 
 Optional chart scripts in `nifty500_swing_research/analyze_top.py` also need `matplotlib` and `mplfinance`. The desk itself does not.
