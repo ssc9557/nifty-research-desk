@@ -210,8 +210,34 @@ def swing_board(universe: str = "nifty500") -> dict:
     }
     if not ohlcv.exists():
         return empty
-    if board_path.exists() and board_path.stat().st_mtime >= ohlcv.stat().st_mtime:
-        return json.loads(board_path.read_text(encoding="utf-8"))
+    from cache_io import LOCK, write_bytes
+
+    def token() -> dict | None:
+        if not ohlcv.exists():
+            return None
+        stat = ohlcv.stat()
+        return {"mtime_ns": stat.st_mtime_ns, "size": stat.st_size}
+
+    for _ in range(3):
+        with LOCK:
+            current = token()
+            if current is None:
+                return empty
+            if board_path.exists():
+                try:
+                    cached = json.loads(board_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    cached = None
+                if isinstance(cached, dict) and cached.get("ohlcv_token") == current:
+                    return cached
+        board = compute_board(universe)
+        board["ohlcv_token"] = current
+        with LOCK:
+            if token() == current:
+                write_bytes(board_path, json.dumps(board).encode("utf-8"))
+                return board
     board = compute_board(universe)
-    board_path.write_text(json.dumps(board), encoding="utf-8")
+    latest = token()
+    if latest is not None:
+        board["ohlcv_token"] = latest
     return board

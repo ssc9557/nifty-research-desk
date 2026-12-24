@@ -5,9 +5,14 @@ import sys
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
+
+from viewer import LIMITS, current_viewer, paper_book_id
 
 RESEARCH = Path(__file__).resolve().parents[2] / "nifty500_swing_research"
 sys.path.insert(0, str(RESEARCH))
@@ -23,6 +28,56 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+WEB = (Path(__file__).resolve().parents[2] / "web").resolve()
+
+
+_store_ready = False
+_store_lock = threading.Lock()
+
+
+def _ensure_store() -> None:
+    global _store_ready
+    if _store_ready:
+        return
+    research = Path(__file__).resolve().parents[2] / "nifty500_swing_research"
+    if str(research) not in sys.path:
+        sys.path.insert(0, str(research))
+    from db import ensure_schema
+    from cache_store import restore
+
+    with _store_lock:
+        if _store_ready:
+            return
+        ensure_schema()
+        restore()
+        _store_ready = True
+
+
+@app.on_event("startup")
+def _restore_published_store() -> None:
+    try:
+        _ensure_store()
+    except Exception as exc:
+        print(f"published store startup failed: {type(exc).__name__}", flush=True)
+
+
+def _needs_published_store(path: str) -> bool:
+    return path.startswith("/api/") and path != "/api/health"
+
+
+@app.middleware("http")
+async def _retry_published_store(request: Request, call_next):
+    if _needs_published_store(request.url.path) and not _store_ready:
+        try:
+            await run_in_threadpool(_ensure_store)
+        except Exception as exc:
+            print(f"published store retry failed: {type(exc).__name__}", flush=True)
+            return JSONResponse(
+                {"detail": "The published store is not ready yet"},
+                status_code=503,
+            )
+    return await call_next(request)
 
 _lock = threading.Lock()
 _job = {
@@ -41,6 +96,27 @@ def _uid(universe: str) -> str:
         return resolve(universe).id
     except KeyError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _symbol(symbol: str) -> str:
+    import re
+
+    cleaned = symbol.upper().strip()
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9.&-]{0,19}", cleaned):
+        raise HTTPException(status_code=400, detail="Enter a valid NSE symbol")
+    return cleaned
+
+
+def _paper_response(payload: dict) -> JSONResponse:
+    return JSONResponse(payload, headers={"cache-control": "private, no-store"})
+
+
+def _bind_paper(request: Request) -> dict:
+    import paper_book
+
+    viewer = current_viewer(request)
+    paper_book.set_book_id(paper_book_id(viewer))
+    return viewer
 
 
 def _status() -> dict:
@@ -84,7 +160,9 @@ def screen_status(universe: str = "nifty500") -> dict:
 
 
 @app.post("/api/screen")
-def start_screen(universe: str = "nifty500") -> dict:
+def start_screen(request: Request, universe: str = "nifty500") -> dict:
+    current_viewer(request)
+    LIMITS.check("screen", 2, 60)
     uid = _uid(universe)
     with _lock:
         if _job["state"] == "running":
@@ -115,18 +193,21 @@ def candidates(universe: str = "nifty500") -> list[dict]:
 
 @app.get("/api/symbol/{symbol}")
 def symbol(symbol: str, universe: str = "nifty500") -> dict:
-    detail = book.symbol_detail(symbol.upper(), _uid(universe))
+    cleaned = _symbol(symbol)
+    detail = book.symbol_detail(cleaned, _uid(universe))
     if detail is None:
-        raise HTTPException(status_code=404, detail=f"{symbol} is not in the latest screen")
+        raise HTTPException(status_code=404, detail=f"{cleaned} is not in the latest screen")
     return detail
 
 
 @app.get("/api/symbol/{symbol}/analysis")
-def symbol_analysis(symbol: str, universe: str = "nifty500") -> dict:
+def symbol_analysis(request: Request, symbol: str, universe: str = "nifty500") -> dict:
     from symbol_analysis import analyze_symbol
 
+    current_viewer(request)
+    LIMITS.check("symbol-analysis", 20, 60)
     try:
-        return analyze_symbol(symbol.upper(), _uid(universe))
+        return analyze_symbol(_symbol(symbol), _uid(universe))
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -151,9 +232,11 @@ class WatchlistTiming(BaseModel):
 
 
 @app.post("/api/watchlist/timing")
-def watchlist_timing(body: WatchlistTiming) -> dict:
+def watchlist_timing(request: Request, body: WatchlistTiming) -> dict:
     from watchlist_timing import analyze_watchlist
 
+    _bind_paper(request)
+    LIMITS.check("watchlist", 6, 60)
     try:
         return analyze_watchlist(body.symbols, body.text, _uid(body.universe), body.refresh)
     except ValueError as exc:
@@ -193,39 +276,47 @@ def _paper(call):
 
 
 @app.get("/api/paper")
-def paper() -> dict:
+def paper(request: Request) -> JSONResponse:
     import paper_book
 
-    return paper_book.snapshot()
+    _bind_paper(request)
+    return _paper_response(paper_book.snapshot())
 
 
 @app.get("/api/paper/quote")
-def paper_quote(symbol: str, universe: str = "nifty500", setup: str = "10pct") -> dict:
+def paper_quote(request: Request, symbol: str, universe: str = "nifty500", setup: str = "10pct") -> JSONResponse:
     import paper_book
 
-    return _paper(lambda: paper_book.plan_buy(symbol, _uid(universe), setup))
+    _bind_paper(request)
+    return _paper_response(_paper(lambda: paper_book.plan_buy(_symbol(symbol), _uid(universe), setup)))
 
 
 @app.post("/api/paper/buy")
-def paper_buy(body: PaperBuy) -> dict:
+def paper_buy(request: Request, body: PaperBuy) -> JSONResponse:
     import paper_book
 
-    return _paper(lambda: paper_book.buy(body.symbol, _uid(body.universe), body.setup))
+    _bind_paper(request)
+    LIMITS.check("paper-write", 20, 60)
+    return _paper_response(_paper(lambda: paper_book.buy(_symbol(body.symbol), _uid(body.universe), body.setup)))
 
 
 @app.post("/api/paper/sell")
-def paper_sell(body: PaperSell) -> dict:
+def paper_sell(request: Request, body: PaperSell) -> JSONResponse:
     import paper_book
 
-    return _paper(lambda: paper_book.sell(body.id))
+    _bind_paper(request)
+    LIMITS.check("paper-write", 20, 60)
+    return _paper_response(_paper(lambda: paper_book.sell(body.id)))
 
 
 @app.post("/api/paper/settings")
-def paper_settings(body: PaperSettings) -> dict:
+def paper_settings(request: Request, body: PaperSettings) -> JSONResponse:
     import paper_book
 
-    return _paper(
-        lambda: paper_book.update_settings(body.starting_capital, body.risk_pct, body.max_weight)
+    _bind_paper(request)
+    LIMITS.check("paper-write", 20, 60)
+    return _paper_response(
+        _paper(lambda: paper_book.update_settings(body.starting_capital, body.risk_pct, body.max_weight))
     )
 
 
@@ -300,9 +391,11 @@ def sector_status() -> dict:
 
 
 @app.post("/api/sectors/refresh")
-def sector_refresh(universe: str = "nifty500", sector: str = "") -> dict:
+def sector_refresh(request: Request, universe: str = "nifty500", sector: str = "") -> dict:
     import sector_fundamentals
 
+    current_viewer(request)
+    LIMITS.check("sector-refresh", 2, 60)
     uid = _uid(universe)
     if not sector.strip():
         raise HTTPException(status_code=400, detail="Pick a sector")
@@ -326,3 +419,29 @@ def sector_refresh(universe: str = "nifty500", sector: str = "") -> dict:
         )
     threading.Thread(target=_refresh_sector, args=(uid, sector.strip()), daemon=True).start()
     return _sector_status()
+
+
+if (WEB / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+
+
+def _spa_file(full_path: str):
+    if full_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Not found")
+    index = WEB / "index.html"
+    candidate = (WEB / full_path).resolve() if full_path else index
+    if full_path and (candidate == WEB or WEB in candidate.parents) and candidate.is_file():
+        return FileResponse(candidate)
+    if index.exists():
+        return FileResponse(index)
+    raise HTTPException(status_code=404, detail="The desk UI has not been built")
+
+
+@app.get("/")
+def spa_root():
+    return _spa_file("")
+
+
+@app.get("/{full_path:path}")
+def spa(full_path: str):
+    return _spa_file(full_path)

@@ -1,6 +1,7 @@
 """Local paper book. Fills at the last daily close. Does not send orders."""
 from __future__ import annotations
 
+import contextvars
 import json
 import threading
 from datetime import datetime, timezone
@@ -39,10 +40,7 @@ def _empty() -> dict:
     return {"version": 1, "settings": dict(DEFAULTS), "seq": 0, "open": [], "closed": []}
 
 
-def _load() -> dict:
-    if not BOOK_PATH.exists():
-        return _empty()
-    data = json.loads(BOOK_PATH.read_text(encoding="utf-8"))
+def _normalize(data: dict) -> dict:
     data.setdefault("settings", dict(DEFAULTS))
     data.setdefault("open", [])
     data.setdefault("closed", [])
@@ -52,7 +50,39 @@ def _load() -> dict:
     return data
 
 
+_book_id: contextvars.ContextVar[int] = contextvars.ContextVar("paper_book_id", default=1)
+
+
+def set_book_id(book_id: int) -> None:
+    _book_id.set(2 if int(book_id) == 2 else 1)
+
+
+def _current_book_id() -> int:
+    return 2 if _book_id.get() == 2 else 1
+
+
+def _load() -> dict:
+    from db import database_url, load_paper, published, require_store
+
+    require_store()
+    if database_url():
+        stored = load_paper(_current_book_id())
+        return _normalize(stored or _empty())
+    if published():
+        raise RuntimeError("DATABASE_URL is not set")
+    if not BOOK_PATH.exists():
+        return _empty()
+    return _normalize(json.loads(BOOK_PATH.read_text(encoding="utf-8")))
+
+
 def _save(data: dict) -> None:
+    from db import database_url, published, save_paper
+
+    if database_url():
+        save_paper(data, _current_book_id())
+        return
+    if published():
+        raise RuntimeError("DATABASE_URL is not set")
     BOOK_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 

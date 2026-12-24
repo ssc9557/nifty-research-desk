@@ -473,6 +473,12 @@ def run_screen(progress_cb=None, universe: str = "nifty500") -> dict:
     except Exception:
         benchmark = None
     save_book(res, close_df, top_records, benchmark, asof, universe)
+    try:
+        from cache_store import sync
+
+        sync()
+    except Exception:
+        pass
     report(state="done", chunk=nchunks, total=nchunks, message="Screen complete", asof=asof)
     return summary
 

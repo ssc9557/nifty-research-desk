@@ -82,19 +82,24 @@ def _cache_path(universe: str):
 
 def _read_cache(universe: str) -> dict:
     path = _cache_path(universe)
-    if not path.exists():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    from cache_io import LOCK
+
+    with LOCK:
+        if not path.exists():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
 
 
 def _write_cache(universe: str, data: dict) -> None:
     path = _cache_path(universe)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    from cache_io import LOCK, write_bytes
+
+    with LOCK:
+        write_bytes(path, json.dumps(data, indent=2).encode("utf-8"))
 
 
 def _members(universe: str) -> list[dict]:
@@ -374,4 +379,10 @@ def refresh_sector(universe: str, sector: str, progress: Callable[..., None] | N
             _write_cache(spec.id, data)
         if progress:
             progress(done=index, total=total, message=f"Fetched {member['symbol']} ({index}/{total})")
+    try:
+        from cache_store import sync
+
+        sync()
+    except Exception:
+        pass
     return {"loaded": loaded, "total": total, "sector": sector.strip(), "universe": spec.id}
